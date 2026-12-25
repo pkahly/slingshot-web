@@ -55,11 +55,11 @@ class DisplayTest(GameTestCase):
                 if window == (960, 740):
                     self.assertEqual(target.get_at((0, 0))[:3], (0, 0, 0))
 
-    def test_phone_frame_has_the_shape_of_the_screen_held_sideways(self):
-        from slingshot.display import phone_frame
+    def test_landscape_frame_has_the_shape_of_the_screen_held_sideways(self):
+        from slingshot.display import landscape_frame
         for screen in ((640, 360), (360, 640), (915, 412), (412, 915), (1024, 768)):
             with self.subTest(screen=screen):
-                width, height = phone_frame(screen, 960 * 540)
+                width, height = landscape_frame(screen, 960 * 540)
                 self.assertAlmostEqual(width / height, max(screen) / min(screen), delta=0.01)
                 self.assertAlmostEqual(width * height, 960 * 540, delta=2000)
 

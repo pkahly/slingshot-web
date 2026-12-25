@@ -71,10 +71,11 @@ class WebTest(unittest.TestCase):
 
 
 class WebGameTest(GameTestCase):
-    def open_page(self, coarse):
+    def open_page(self, coarse, search=""):
         """Run web/main.py up to its main loop, in a browser whose main pointer is a finger or a mouse."""
         window = SimpleNamespace(
             screen=SimpleNamespace(width=1920, height=1080),
+            location=SimpleNamespace(search=search),
             matchMedia=lambda query: SimpleNamespace(matches={"(pointer: coarse)": coarse}[query]))
         with mock.patch.object(platform, "window", window, create=True), \
                 mock.patch("asyncio.run", side_effect=lambda loop: loop.close()):
@@ -88,6 +89,23 @@ class WebGameTest(GameTestCase):
                 with mock.patch.object(self.game.controls, "draw") as draw:
                     self.game.draw()
                 self.assertEqual(draw.called, coarse)
+
+    def test_desktops_get_more_pixels_than_phones(self):
+        for coarse, size in ((True, (960, 540)), (False, (1280, 720))):
+            with self.subTest(coarse=coarse):
+                self.open_page(coarse)
+                self.assertEqual(self.game.view.screen.get_size(), size)
+
+    def test_frame_rate_is_shown_on_request(self):
+        for search, shown in (("", False), ("?fps", True)):
+            with self.subTest(search=search):
+                self.open_page(False, search)
+                self.start()
+                self.game.view.stats.text = "30 fps"
+                font = mock.Mock(wraps=self.Settings.font)
+                with mock.patch.object(self.Settings, "font", font):
+                    self.game.draw()
+                self.assertEqual("30 fps" in [c.args[0] for c in font.render.call_args_list], shown)
 
     def test_help_matches_the_controls(self):
         for coarse in (True, False):

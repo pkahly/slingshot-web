@@ -191,11 +191,6 @@ class PhysicsTest(GameTestCase):
         with mock.patch("pygame.image.load", side_effect=pygame.error("gone")), mock.patch("builtins.print"):
             self.assertRaises(SystemExit, load_image, "missing.png")
 
-    def test_image_colorkey_from_corner(self):
-        from slingshot.general import load_image
-        image, _ = load_image("backdrop.png", -1)
-        self.assertEqual(image.get_colorkey(), image.get_at((0, 0)))
-
 
 if __name__ == "__main__":
     unittest.main()

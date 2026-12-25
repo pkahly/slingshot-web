@@ -31,6 +31,8 @@ Then open http://127.0.0.1:8123. On `localhost`, pygbag looks for its packages o
 
 The build uses pygbag, which it installs into `build/venv`. The page loads Python from pygbag's site.
 
+Add `?fps` to the address to see the frame rate.
+
 ## Tests
 
     python3 -m unittest discover tests

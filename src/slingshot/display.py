@@ -45,8 +45,8 @@ def configure(desktop):
     Settings.WIDTH = round(width / Settings.SCALE)
     return width, min(height, px(Settings.HEIGHT))
 
-def phone_frame(screen, pixels):
-    """ Return a frame size with about that many pixels and the shape of a phone's screen held sideways. """
+def landscape_frame(screen, pixels):
+    """ Return a frame size with about that many pixels and the shape of a screen held sideways. """
     aspect = max(screen) / min(screen)
     height = math.sqrt(pixels / aspect)
     return round(height * aspect), round(height)

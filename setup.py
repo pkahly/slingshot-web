@@ -19,6 +19,7 @@
 from setuptools import setup
 
 data_files = [('share/applications', ['data/slingshot.desktop']),
+              ('share/metainfo', ['data/slingshot.appdata.xml']),
               ('share/pixmaps', ['data/slingshot.xpm'])]
 
 setup(name='slingshot',

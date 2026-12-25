@@ -5,21 +5,22 @@ import time
 
 import pygame
 
-from slingshot.display import FrameStats, phone_frame
+from slingshot.display import FrameStats, landscape_frame
 from slingshot.game import Game
 from slingshot.menu import write
 from slingshot.settings import Settings
 from slingshot.view import View
 
-# Drawing takes most of the time on a phone, so there are fewer pixels than the screen has.
-screen = platform.window.screen
-SIZE = phone_frame((screen.width, screen.height), 960 * 540)
-MAX_CATCH_UP = 4 # updates per drawn frame
-
 Settings.WEB = True
 # Whether the main pointer is a finger rather than a mouse
 Settings.TOUCH = bool(platform.window.matchMedia("(pointer: coarse)").matches)
 Settings.AI_PLAYER = 2
+
+# Drawing takes most of the time, so there are fewer pixels than the screen has.
+screen = platform.window.screen
+SIZE = landscape_frame((screen.width, screen.height), 960 * 540 if Settings.TOUCH else 1280 * 720)
+SHOW_STATS = "fps" in platform.window.location.search
+MAX_CATCH_UP = 4 # updates per drawn frame
 
 
 class WebView(View):
@@ -35,7 +36,8 @@ class WebView(View):
 
     def draw_status(self, game):
         super().draw_status(game)
-        write(self.screen, self.stats.text, Settings.font, (255, 255, 0), midtop=(Settings.WIDTH / 2, 30))
+        if SHOW_STATS:
+            write(self.screen, self.stats.text, Settings.font, (255, 255, 0), midtop=(Settings.WIDTH / 2, 30))
 
 
 class WebGame(Game):
