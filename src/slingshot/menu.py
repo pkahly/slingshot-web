@@ -30,7 +30,7 @@ Layout and mouse positions are in playfield units, see display.py.
 
 import pygame
 
-from slingshot.display import px, rounded
+from slingshot.display import px, rounded, write
 from slingshot.settings import Settings
 
 TEXT = (232, 236, 248)
@@ -96,11 +96,6 @@ TOUCH_HELP = RULES + [
 "",
 "Tap for one step. Hold to keep going.",
 ""]
-
-def write(surface, text, font, color, **position):
-    """ Draw text at a position in units, such as midleft=(x, y). """
-    txt = font.render(text, True, color)
-    surface.blit(txt, txt.get_rect(**{anchor: px(*pos) for anchor, pos in position.items()}))
 
 def draw_box(surface, rect, radius, color, border=None):
     """ Draw a rounded box over a rectangle in units. """

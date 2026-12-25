@@ -27,118 +27,105 @@ from random import randint
 
 import pygame
 
-from slingshot.display import draw_line, px, scaled
+from slingshot.display import WHITE, draw_line, scaled, write
 from slingshot.general import get_intersect, load_image
 from slingshot.settings import Settings
 
-class Particle(pygame.sprite.Sprite):
+def velocity(speed, angle):
+    """ Return the change of position per tick. The angle is in radians, clockwise from the top. """
+    return 0.1 * speed * math.sin(angle), -0.1 * speed * math.cos(angle)
 
-    def __init__(self, pos = (0.0, 0.0), size = 10):
-        ''' Initialize the particle. '''
+class Particle(pygame.sprite.Sprite):
+    """ A piece of debris, either big (10) or small (5). """
+
+    def __init__(self, pos=(0.0, 0.0), size=10):
         pygame.sprite.Sprite.__init__(self)
-        if size == 5:
-            self.image = Settings.particle_image5
-        else:
-            self.image = Settings.particle_image10
         self.pos = pos
         self.impact_pos = pos
         self.size = size
-        angle = randint(0, 359)
-        if size == 5:
-            speed = randint(Settings.PARTICLE_5_MINSPEED,Settings.PARTICLE_5_MAXSPEED)
-        else:
-            speed = randint(Settings.PARTICLE_10_MINSPEED,Settings.PARTICLE_10_MAXSPEED)
-        # (x velocity, y velocity)
-        self.v = (0.1 * speed * math.sin(angle), -0.1 * speed * math.cos(angle))
         self.flight = Settings.MAX_FLIGHT
+
+        angle = randint(0, 359) # any direction
+        if size == 5:
+            self.image = Settings.particle_image5
+            speed = randint(Settings.PARTICLE_5_MINSPEED, Settings.PARTICLE_5_MAXSPEED)
+        else:
+            self.image = Settings.particle_image10
+            speed = randint(Settings.PARTICLE_10_MINSPEED, Settings.PARTICLE_10_MAXSPEED)
+        self.v = velocity(speed, angle)
 
     def update(self, planets):
         """
-        Updates information about ourselves, namely our location.
-
-        @param planets: list of planets
-        @type planets: [Planet]
+        Fly for one tick.
 
         @return: -1 if we've hit a black hole
-             0 if we've hit a planet
+             0 if we've hit a planet or left the game
              1 otherwise
-        @rtype: int
 
         """
-        self.flight = self.flight - 1
-
+        self.flight -= 1
         self.last_pos = self.pos
 
-        for p in planets:
-            p_pos = p.get_pos()
-            mass = p.get_mass()
-            dx = self.pos[0] - p_pos[0]
-            dy = self.pos[1] - p_pos[1]
-            d = dx**2 + dy**2
-            # a is the acceleration in pixels/tick
-            #  ->   [ G * m_p * \delta d_x     G * m_p * \delta d_y   ]
-            #  a  = [ ---------------------- , ---------------------- ]
-            #       [      r ^ (1/3)                 r ^ (1/3)        ]
-            try:
-                a = ((Settings.g * mass * dx) / (d * math.sqrt(d)), (Settings.g * mass * dy) / (d * math.sqrt(d)))
-            except ZeroDivisionError:
-                # Hackishly take any silly particles out of the game.
-                a = (10000, 10000)
-            # It's been a tick, update our velocity according to our
-            # acceleration
-            self.v = (self.v[0] - a[0], self.v[1] - a[1])
-
+        self.accelerate(planets)
         self.pos = (self.pos[0] + self.v[0], self.pos[1] + self.v[1])
 
         if not self.in_range():
             return 0
+        result = self.collide(planets)
+        if result == 1 and Settings.BOUNCE:
+            self.bounce()
+        return result
 
+    def accelerate(self, planets):
+        """ Change the velocity by the gravity of the planets, g * mass / distance**2 each. """
         for p in planets:
-            p_pos = p.get_pos()
-            r = p.get_radius()
-            # d is not the distance from the planet, it's the distance squared.
-            d = (self.pos[0] - p_pos[0])**2 + (self.pos[1] - p_pos[1])**2
+            x, y = p.get_pos()
+            dx, dy = self.pos[0] - x, self.pos[1] - y
+            squared = dx**2 + dy**2
+            pull = Settings.g * p.get_mass()
+            cubed = squared * math.sqrt(squared)
+            if cubed:
+                a = (pull * dx / cubed, pull * dy / cubed)
+            else:
+                # There is no direction at the center, so throw the particle out of the game.
+                a = (10000, 10000)
+            self.v = (self.v[0] - a[0], self.v[1] - a[1])
+
+    def collide(self, planets):
+        """ Stop at a planet or black hole. Return the same as update. """
+        for p in planets:
+            center = p.get_pos()
+            squared = (self.pos[0] - center[0])**2 + (self.pos[1] - center[1])**2
             if p.type == "Blackhole":
-                min_dist = p.get_mass()
-                if d <= min_dist:
-                    self.impact_pos = p_pos
-                    self.pos = self.impact_pos
+                if squared <= p.get_mass():
+                    self.pos = self.impact_pos = center
                     return -1
-            elif d <= (r)**2:
-                # This is a planet
-                self.impact_pos = get_intersect(p_pos, r, self.last_pos, self.pos)
-                self.pos = self.impact_pos
+            elif squared <= p.get_radius()**2:
+                self.pos = self.impact_pos = get_intersect(center, p.get_radius(), self.last_pos, self.pos)
                 return 0
-
-        if Settings.BOUNCE:
-            right, bottom = Settings.WIDTH - 1, Settings.HEIGHT - 1
-            if self.pos[0] > right:
-                d = self.pos[0] - self.last_pos[0]
-                self.pos = (right, self.last_pos[1] + (self.pos[1] - self.last_pos[1]) * (right - self.last_pos[0]) / d)
-                self.v = (-self.v[0], self.v[1])
-            if self.pos[0] < 0:
-                d = self.last_pos[0] - self.pos[0]
-                self.pos = (0,self.last_pos[1] +  (self.pos[1] - self.last_pos[1]) * self.last_pos[0] / d)
-                self.v = (-self.v[0], self.v[1])
-            if self.pos[1] > bottom:
-                d = self.pos[1] - self.last_pos[1]
-                self.pos = (self.last_pos[0] + (self.pos[0] - self.last_pos[0]) * (bottom - self.last_pos[1]) / d, bottom)
-                self.v = (self.v[0], -self.v[1])
-            if self.pos[1] < 0:
-                d = self.last_pos[1] - self.pos[1]
-                self.pos = (self.last_pos[0] + (self.pos[0] - self.last_pos[0]) * self.last_pos[1] / d, 0)
-                self.v = (self.v[0], -self.v[1])
-
         return 1
 
+    def bounce(self):
+        """ Reflect off the edges of the playfield. """
+        for axis, size in enumerate((Settings.WIDTH, Settings.HEIGHT)):
+            wall = max(0, min(size - 1, self.pos[axis]))
+            if wall != self.pos[axis]:
+                # Move back to where the path crosses the wall.
+                other = 1 - axis
+                pos, v = [0, 0], list(self.v)
+                pos[axis] = wall
+                pos[other] = self.last_pos[other] + ((self.pos[other] - self.last_pos[other])
+                                                     * (wall - self.last_pos[axis])
+                                                     / (self.pos[axis] - self.last_pos[axis]))
+                v[axis] = -v[axis]
+                self.pos, self.v = tuple(pos), tuple(v)
+
     def in_range(self):
-        return pygame.Rect(-Settings.WIDTH, -Settings.HEIGHT, 3 * Settings.WIDTH, 3 * Settings.HEIGHT).collidepoint(self.pos)
+        width, height = Settings.WIDTH, Settings.HEIGHT
+        return pygame.Rect(-width, -height, 3 * width, 3 * height).collidepoint(self.pos)
 
     def visible(self):
-        """
-        Returns whether or not the particle is within the playing area.
-
-        """
+        """ Return whether the particle is within the playing area. """
         return pygame.Rect(0, 0, Settings.WIDTH, Settings.HEIGHT).collidepoint(self.pos)
 
     def get_pos(self):
@@ -153,51 +140,35 @@ class Particle(pygame.sprite.Sprite):
 class Missile(Particle):
 
     def __init__(self):
-        Particle.__init__(self) #call Sprite intializer
-        self.image = scaled(load_image("shot.png", (0,0,0))[0])
-        self.last_pos = (0.0, 0.0)
+        Particle.__init__(self)
+        self.image = scaled(load_image("shot.png", (0, 0, 0))[0])
 
     def launch(self, player, trail_screens):
         """ Fire from a player's ship. The path is drawn on each of the given surfaces. """
         self.trail_screens = trail_screens
+        self.trail_color = player.get_color()
         self.flight = Settings.MAX_FLIGHT
         self.pos = player.get_launchpoint()
-        speed = player.get_power()
-        angle = math.radians(player.get_angle())
-        self.v = (0.1 * speed * math.sin(angle), -0.1 * speed * math.cos(angle))
-        self.trail_color = player.get_color()
+        self.v = velocity(player.get_power(), math.radians(player.get_angle()))
 
     def update_players(self, players):
-        result = 1
-
+        """ Stop at a ship. Return 0 if one was hit and 1 otherwise. """
         # A bounce has already changed the velocity.
         dx, dy = self.pos[0] - self.last_pos[0], self.pos[1] - self.last_pos[1]
         for i in range(10):
             pos = (self.last_pos[0] + i * 0.1 * dx, self.last_pos[1] + i * 0.1 * dy)
-            if players[1].hit(pos):
-                result = 0
-            if players[2].hit(pos):
-                result = 0
-            if result == 0:
-                self.impact_pos = pos
-                self.pos = pos
-                break
-        return result
+            if any([player.hit(pos) for player in players[1:]]):
+                self.pos = self.impact_pos = pos
+                return 0
+        return 1
 
     def draw_status(self, screen):
-        if self.flight >= 0:
-            txt = Settings.font.render("Timeout in %d" %(self.flight), 1,(255,255,255))
-        else:
-            txt = Settings.font.render("Shot timed out...", 1, (255,255,255))
-        rect = txt.get_rect()
-        rect.midbottom = px(Settings.WIDTH / 2, Settings.HEIGHT - 6)
-        screen.blit(txt, rect.topleft)
-
+        text = "Timeout in %d" % self.flight if self.flight >= 0 else "Shot timed out..."
+        write(screen, text, Settings.font, WHITE, midbottom=(Settings.WIDTH / 2, Settings.HEIGHT - 6))
 
     def update(self, planets, players):
-        result = Particle.update(self, planets)
-        result = result * self.update_players(players)
-        # Draws the missile's trajectory only if we haven't entered a black hole.
+        result = Particle.update(self, planets) * self.update_players(players)
+        # Nothing is drawn when the missile enters a black hole.
         if result != -1:
             for screen in self.trail_screens:
                 draw_line(screen, self.trail_color, self.last_pos, self.pos)

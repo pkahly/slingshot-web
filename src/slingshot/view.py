@@ -25,13 +25,12 @@
 import pygame
 from pygame.locals import *
 
-from slingshot.display import Camera, configure, cover, draw_sprites, present, px, rounded, scaled, shrink
+from slingshot.display import (WHITE, Camera, configure, cover, draw_sprites, present, px, rounded, scaled, shrink,
+                               write)
 from slingshot.general import get_data_path, load_image
 from slingshot.menu import PANEL, PANEL_BORDER
 from slingshot.settings import Settings
 from slingshot.trails import Trails
-
-WHITE = (255, 255, 255)
 
 class View:
     """ Draws the game, and owns everything that only matters for how it looks. """
@@ -151,8 +150,7 @@ class View:
             text = "Round %d" % game.round
             if Settings.MAX_ROUNDS > 0:
                 text += " of %d" % Settings.MAX_ROUNDS
-            txt = Settings.font.render(text, 1, WHITE)
-            self.screen.blit(txt, txt.get_rect(midbottom=px(Settings.WIDTH / 2, Settings.HEIGHT - 6)))
+            write(self.screen, text, Settings.font, WHITE, midbottom=(Settings.WIDTH / 2, Settings.HEIGHT - 6))
 
         if game.started and not game.game_over and self.show_round > 30:
             self.draw_banner("Round %d" % game.round, 25)
@@ -184,18 +182,17 @@ class View:
 
         result = rounded(px(450, prompt_y + 50), px(14), PANEL, PANEL_BORDER).copy()
 
-        def write(text, font=Settings.font, **position):
-            txt = font.render(text, 1, WHITE)
-            result.blit(txt, txt.get_rect(**{anchor: px(*pos) for anchor, pos in position.items()}))
+        def add(text, font=Settings.font, **position):
+            write(result, text, font, WHITE, **position)
 
         if game.game_over:
-            write("Game over", Settings.menu_font, midtop=(224, 28))
-        write(message, midtop=(224, top))
+            add("Game over", Settings.menu_font, midtop=(224, 28))
+        add(message, midtop=(224, top))
         for i, (label, value) in enumerate(rows):
             y = top + 37 + 20 * i
-            write(label, topleft=(50, y))
-            write("%d" % value, topright=(399, y))
-        write(score_message, midtop=(224, score_y))
+            add(label, topleft=(50, y))
+            add("%d" % value, topright=(399, y))
+        add(score_message, midtop=(224, score_y))
 
         if game.game_over:
             score1, score2 = game.players[1].score, game.players[2].score
@@ -204,10 +201,10 @@ class View:
             else:
                 text = "Player %d has won the game" % (1 if score1 > score2 else 2)
             Settings.font.set_bold(True)
-            write(text, midtop=(224, score_y + 40))
+            add(text, midtop=(224, score_y + 40))
             Settings.font.set_bold(False)
 
         prompt = "Tap Fire for a new %s" if Settings.TOUCH else "Press fire for a new %s or escape for the menu"
-        write(prompt % ("game" if game.game_over else "round"), midtop=(224, prompt_y))
+        add(prompt % ("game" if game.game_over else "round"), midtop=(224, prompt_y))
 
         self.end_round_msg = result

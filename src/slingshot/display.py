@@ -31,6 +31,8 @@ import pygame
 
 from slingshot.settings import Settings
 
+WHITE = (255, 255, 255)
+
 def configure(desktop):
     """
     Fit the playfield to a desktop of the given size.
@@ -168,6 +170,11 @@ def draw_line(surface, color, start, end):
         offset = i - (thickness - 1) // 2
         dx, dy = (offset, 0) if steep else (0, offset)
         pygame.draw.aaline(surface, color, (x1 + dx, y1 + dy), (x2 + dx, y2 + dy))
+
+def write(surface, text, font, color, **position):
+    """ Draw text at a position in units, such as midleft=(x, y). """
+    txt = font.render(text, True, color)
+    surface.blit(txt, txt.get_rect(**{anchor: px(*pos) for anchor, pos in position.items()}))
 
 @lru_cache(maxsize=128)
 def rounded(size, radius, color, border=None):

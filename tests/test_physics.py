@@ -24,6 +24,11 @@ class PhysicsTest(GameTestCase):
         self.game.missile.update(self.game.planetsprites, self.game.players)
         self.assertGreater(self.game.missile.v[1], 0)
 
+    def test_ships_keep_their_images_between_rounds(self):
+        with mock.patch("pygame.image.load", wraps=pygame.image.load) as load:
+            self.game.players[1].init()
+        load.assert_not_called()
+
     def test_ship_rotates_full_circle(self):
         player = self.game.players[1]
         for _ in range(720):
@@ -107,6 +112,16 @@ class PhysicsTest(GameTestCase):
                 self.assertEqual(checked[0], pos[0])
                 self.assertEqual(checked, sorted(checked))
                 self.assertLessEqual(checked[-1], missile.pos[0])
+
+    def test_bounce_near_a_corner(self):
+        self.Settings.BOUNCE = True
+        for v, reflected, contact in (((20, 10), (-20, 10), (799, 597)), ((10, 20), (-10, -20), (797, 599))):
+            with self.subTest(v=v):
+                p = self.particle((795, 595), v)
+                self.assertEqual(p.update([]), 1)
+                self.assertEqual(p.v, reflected)
+                self.assertAlmostEqual(p.pos[0], contact[0])
+                self.assertAlmostEqual(p.pos[1], contact[1])
 
     def test_intersection(self):
         from slingshot.general import get_intersect

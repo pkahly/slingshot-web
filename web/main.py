@@ -5,9 +5,8 @@ import time
 
 import pygame
 
-from slingshot.display import FrameStats, landscape_frame
+from slingshot.display import FrameStats, landscape_frame, write
 from slingshot.game import Game
-from slingshot.menu import write
 from slingshot.settings import Settings
 from slingshot.view import View
 

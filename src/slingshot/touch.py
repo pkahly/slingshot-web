@@ -26,8 +26,8 @@ import math
 
 import pygame
 
-from slingshot.display import px
-from slingshot.menu import ACCENT, BUTTON, ON_ACCENT, PANEL_BORDER, TEXT, draw_box, write
+from slingshot.display import px, write
+from slingshot.menu import ACCENT, BUTTON, ON_ACCENT, PANEL_BORDER, TEXT, draw_box
 from slingshot.settings import Settings
 
 class TouchButton:

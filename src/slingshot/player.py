@@ -27,46 +27,54 @@ from random import randint
 
 import pygame
 
-from slingshot.display import draw_line, project, px
+from slingshot.display import WHITE, draw_line, project, px, write
 from slingshot.general import load_image
 from slingshot.settings import Settings
+
+# Size of a ship's image. Its file has one per eighth of a turn, next to each other.
+SIZE = WIDTH, HEIGHT = 40, 33
+FRAMES = 8
+FRAME_ANGLE = 360 / FRAMES
 
 class Player(pygame.sprite.Sprite):
 
     def __init__(self, n):
-        pygame.sprite.Sprite.__init__(self) #call Sprite intializer
+        pygame.sprite.Sprite.__init__(self)
         self.player = n
-        self.init()
         self.score = 0
+        self.load_images()
+        self.init()
+
+    def load_images(self):
+        self.explosion = load_image("explosion.png", (0, 0, 0))[0]
+        if self.player == 1:
+            self.frames = load_image("red_ship.png", (0, 0, 0))[0]
+            self.color = (209, 170, 133)
+            self.gun_distance = 22 # from the center
+        else:
+            self.frames = load_image("blue_ship.png", (0, 0, 0))[0]
+            self.color = (132, 152, 192)
+            self.gun_distance = 23
 
     def init(self):
-        self.power = 100
+        """ Get ready for a round. """
+        self.power = Settings.POWER if Settings.FIXED_POWER else 100
         self.shot = False
         self.attempts = 0
-        self.e = 0
-        self.exp = load_image("explosion.png", (0,0,0))[0]
+        self.explosion_age = 0
+        self.rotation = 0.01 # clockwise, since the start of the round
 
+        self.rect = pygame.Rect((0, 0), SIZE)
         if self.player == 1:
             self.angle = 90
-            self.orig = load_image("red_ship.png", (0,0,0))[0]
-            self.color = (209,170,133)
-            self.rect = pygame.Rect(0,0,40,33)
-            self.rect.midleft = (20,randint(100,500))
-            self.d = self.rect.right - self.rect.centerx + 2
-            self.set_image(self.orig.subsurface(0, 0, 40, 33), 0)
-        elif self.player == 2:
+            self.rect.midleft = (20, randint(100, 500))
+        else:
             self.angle = 270
-            self.orig = load_image("blue_ship.png", (0,0,0))[0]
-            self.color = (132,152,192)
-            self.rect = pygame.Rect(0,0,40,33)
-            self.rect.midright = (Settings.WIDTH - 20,randint(100,500))
-            self.d = self.rect.centerx - self.rect.left + 3
-            self.set_image(self.orig.subsurface(0, 0, 40, 33), 0)
+            self.rect.midright = (Settings.WIDTH - 20, randint(100, 500))
+        self.set_image(self.frame(0), 0)
 
-        self.rel_rot = 0.01
-
-        if Settings.FIXED_POWER:
-            self.power = Settings.POWER
+    def frame(self, n):
+        return self.frames.subsurface((n * WIDTH, 0), SIZE)
 
     def set_image(self, image, rotation):
         # The shape decides about hits, independently of the display scale.
@@ -77,61 +85,42 @@ class Player(pygame.sprite.Sprite):
         self.score = 0
 
     def add_score(self, score):
-        self.score = self.score + score
+        self.score += score
 
     def get_color(self):
         return self.color
 
     def change_angle(self, a):
-        self.angle += a
-        self.rel_rot += a
-        if self.angle >= 360:
-            self.angle -= 360
-        if self.angle < 0:
-            self.angle += 360
-        if self.rel_rot >= 360:
-            self.rel_rot -= 360
-        if self.rel_rot < 0:
-            self.rel_rot += 360
+        self.angle = (self.angle + a) % 360
+        self.rotation = (self.rotation + a) % 360
+
         center = self.rect.center
+        self.set_image(self.blend_frames(), -self.rotation)
+        self.rect = self.shape.get_rect(center=center)
 
-        img1 = round((self.rel_rot + 22.5) / 45 - 0.49) % 8
-        img2 = round(self.rel_rot / 45 - 0.49) % 8
-        if img1 == img2 or img1 == -img2:
-            img2 = (img2 + 1) % 8
-            f = (self.rel_rot - img1 * 45.0) / 45.0
+    def blend_frames(self):
+        """ Mix the two images closest to the current rotation, so that the light changes smoothly. """
+        n1 = round((self.rotation + FRAME_ANGLE / 2) / FRAME_ANGLE - 0.49) % FRAMES
+        n2 = round(self.rotation / FRAME_ANGLE - 0.49) % FRAMES
+        if n1 == n2:
+            n2 = (n2 + 1) % FRAMES
+            weight = (self.rotation - n1 * FRAME_ANGLE) / FRAME_ANGLE
         else:
-            f = ((img2 + 1) * 45.0 - self.rel_rot) / 45.0
+            weight = ((n2 + 1) * FRAME_ANGLE - self.rotation) / FRAME_ANGLE
 
-        rect1 = pygame.Rect(img1 * 40, 0, 40, 33)
-        rect2 = pygame.Rect(img2 * 40, 0, 40, 33)
-        image1 = self.orig.subsurface(rect1)
-        image2 = self.orig.subsurface(rect2)
-        image1 = image1.convert_alpha()
-        image2 = image2.convert_alpha()
+        overlay = pygame.Surface(SIZE).convert_alpha()
+        overlay.blit(self.frame(n2).convert_alpha(), (0, 0))
+        overlay = overlay.convert()
+        overlay.set_alpha(round(255 * weight))
+        overlay.set_colorkey((0, 0, 0))
 
-        tmp = pygame.Surface((40, 33))
-        tmp = tmp.convert_alpha()
-        tmp.blit(image2, (0,0))
-        tmp = tmp.convert()
-        tmp.set_alpha(round(255.0 * f))
-        tmp.set_colorkey((0,0,0))
-        tmp = tmp.convert_alpha()
-
-        image1.blit(tmp,(0,0))
-
-        self.set_image(image1, -self.rel_rot)
-        self.rect = self.shape.get_rect()
-        self.rect.center = center
-
+        result = self.frame(n1).convert_alpha()
+        result.blit(overlay.convert_alpha(), (0, 0))
+        return result
 
     def change_power(self, p):
         if not Settings.FIXED_POWER:
-            self.power += p
-            if self.power < 0:
-                self.power = 0
-            if self.power > Settings.MAXPOWER:
-                self.power = Settings.MAXPOWER
+            self.power = max(0, min(Settings.MAXPOWER, self.power + p))
 
     def get_pos(self):
         return self.rect.center
@@ -142,64 +131,54 @@ class Player(pygame.sprite.Sprite):
     def get_power(self):
         return self.power
 
+    def ahead(self, pos, distance):
+        """ Return the position at a distance from another, in the direction of the aim. """
+        angle = math.radians(self.angle)
+        return pos[0] + distance * math.sin(angle), pos[1] - distance * math.cos(angle)
+
     def get_launchpoint(self):
-        return (self.rect.center[0] + self.d * math.sin(math.radians(self.angle)), self.rect.center[1] - self.d * math.cos(math.radians(self.angle)))
+        return self.ahead(self.rect.center, self.gun_distance)
 
     def draw_info(self, screen):
-        txt = Settings.font.render("Angle: %3.2f" %(self.angle), 1, (255,255,255))
-        rect = txt.get_rect()
-        rect.topleft = px(Settings.WIDTH / 2 - 110, 5)
-        screen.blit(txt, rect.topleft)
-
-        txt = Settings.font.render("Power: %3.1f" %(self.power), 1, (255,255,255))
-        rect = txt.get_rect()
-        rect.topleft = px(Settings.WIDTH / 2 + 3, 5)
-        screen.blit(txt, rect.topleft)
+        write(screen, "Angle: %3.2f" % self.angle, Settings.font, WHITE, topleft=(Settings.WIDTH / 2 - 110, 5))
+        write(screen, "Power: %3.1f" % self.power, Settings.font, WHITE, topleft=(Settings.WIDTH / 2 + 3, 5))
 
     def draw_status(self, screen):
         if self.player == 1:
-            txt = Settings.font.render("Player 1  --  %d" %(self.score), 1, self.color)
-            rect = txt.get_rect()
-            rect.topleft = px(5, 5)
+            write(screen, "Player 1  --  %d" % self.score, Settings.font, self.color, topleft=(5, 5))
         else:
-            txt = Settings.font.render("%d  --  Player 2" %(self.score), 1, self.color)
-            rect = txt.get_rect()
-            rect.topright = px(Settings.WIDTH - 6, 5)
-        screen.blit(txt, rect.topleft)
+            write(screen, "%d  --  Player 2" % self.score, Settings.font, self.color, topright=(Settings.WIDTH - 6, 5))
 
     def update_explosion(self):
-        self.e = self.e + 1
-        s = self.e * (6 - self.e) * 100 // 9
-        if s >= 0:
-            self.image = pygame.transform.scale(self.exp, px(s, s))
+        """ Show the next step of an explosion that grows and shrinks again. """
+        self.explosion_age += 1
+        size = self.explosion_age * (6 - self.explosion_age) * 100 // 9
+        if size >= 0:
+            self.image = pygame.transform.scale(self.explosion, px(size, size))
 
     def draw_line(self, screen, zoom=1):
-        ''' Draws the aiming line out of the ship's gun. '''
-        (sx,sy) = self.get_launchpoint()
-
-        end = (sx + self.power * math.sin(math.radians(self.angle)), sy - self.power * math.cos(math.radians(self.angle)))
-        draw_line(screen, self.color, project((sx,sy), zoom), project(end, zoom))
+        """ Draw the aiming line out of the ship's gun. """
+        start = self.get_launchpoint()
+        draw_line(screen, self.color, project(start, zoom), project(self.ahead(start, self.power), zoom))
 
     def hit(self, pos):
+        """ Return whether a position is inside the ship, which then counts as shot. """
         if not self.rect.collidepoint(pos):
             return False
 
-        x = int(round(pos[0] - self.rect.topleft[0]))
-        y = int(round(pos[1] - self.rect.topleft[1]))
-        if x <= 1 or y <= 1:
+        x, y = round(pos[0] - self.rect.left), round(pos[1] - self.rect.top)
+        if x <= 1 or y <= 1 or self.shape.get_at((x - 1, y - 1)) == (0, 0, 0, 0):
             return False
-        x = x - 1
-        y = y - 1
-        if not self.shape.get_at((x,y)) == (0,0,0,0):
-            self.shot = True
-            return True
-        else:
-            return False
+        self.shot = True
+        return True
 
 class Dummy(Player):
+    """ Takes the place of the current player while a missile flies. """
 
     def __init__(self):
-        Player.__init__(self, 0)
+        pygame.sprite.Sprite.__init__(self)
+        self.player = 0
+        self.shot = False
 
     def draw_line(self, screen, zoom=1):
         pass
