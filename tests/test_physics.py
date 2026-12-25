@@ -93,6 +93,21 @@ class PhysicsTest(GameTestCase):
                 self.assertAlmostEqual(p.pos[0], contact[0])
                 self.assertAlmostEqual(p.pos[1], contact[1])
 
+    def test_hits_are_checked_along_the_path_flown(self):
+        """The path ends at a wall or planet, whatever the velocity is afterwards."""
+        self.Settings.BOUNCE = True
+        for pos, v, planets in (((789, 300), (30, 0), []), ((340, 300), (30, 0), [self.planet(mass=0)])):
+            with self.subTest(pos=pos):
+                missile = self.game.missile
+                missile.launch(self.game.players[1], [])
+                missile.pos, missile.v = pos, v
+                ships = [mock.Mock(**{"hit.return_value": False}) for _ in range(3)]
+                missile.update(planets, ships)
+                checked = [call.args[0][0] for call in ships[2].hit.call_args_list]
+                self.assertEqual(checked[0], pos[0])
+                self.assertEqual(checked, sorted(checked))
+                self.assertLessEqual(checked[-1], missile.pos[0])
+
     def test_intersection(self):
         from slingshot.general import get_intersect
         x, y = get_intersect((0, 0), 10, (-20, 0), (0, 0))

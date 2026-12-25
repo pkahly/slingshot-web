@@ -206,11 +206,16 @@ class Game:
         self.bounce_count_inc = 7
 
     def settings_changed(self):
-        return any(getattr(Settings, active) != getattr(self, pending) for _, pending, active in GAME_SETTINGS)
+        return self.applied != self.pending_settings()
+
+    def pending_settings(self):
+        return {active: getattr(self, pending) for _, pending, active in GAME_SETTINGS}
 
     def new_game(self):
-        for _, pending, active in GAME_SETTINGS:
-            setattr(Settings, active, getattr(self, pending))
+        # Random styles change Settings, but not this.
+        self.applied = self.pending_settings()
+        for active, value in self.applied.items():
+            setattr(Settings, active, value)
 
         self.player = randint(1, 2)
         self.round = 0

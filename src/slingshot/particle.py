@@ -170,8 +170,10 @@ class Missile(Particle):
     def update_players(self, players):
         result = 1
 
+        # A bounce has already changed the velocity.
+        dx, dy = self.pos[0] - self.last_pos[0], self.pos[1] - self.last_pos[1]
         for i in range(10):
-            pos = (self.last_pos[0] + i * 0.1 * self.v[0], self.last_pos[1] + i * 0.1 * self.v[1])
+            pos = (self.last_pos[0] + i * 0.1 * dx, self.last_pos[1] + i * 0.1 * dy)
             if players[1].hit(pos):
                 result = 0
             if players[2].hit(pos):

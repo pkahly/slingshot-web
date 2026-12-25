@@ -285,6 +285,18 @@ class MenuTest(GameTestCase):
         self.assertIsNone(self.game.menu)
         self.assertEqual(self.Settings.MAX_PLANETS, 8)
 
+    def test_random_styles_are_not_changed_settings(self):
+        self.game.random = True
+        self.game.start_game()
+        for style in (True, False):
+            with self.subTest(style=style), mock.patch.object(self.main, "choice", return_value=style):
+                self.Settings.MAX_PLANETS = 0
+                self.game.round_init()
+                self.assertEqual(self.Settings.BOUNCE, style)
+                self.assertFalse(self.game.settings_changed())
+        self.game.random = False
+        self.assertTrue(self.game.settings_changed())
+
     def test_game_status_is_hidden_behind_menus(self):
         self.start()
         with mock.patch.object(self.game, "draw_status") as status:
