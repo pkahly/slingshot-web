@@ -30,7 +30,8 @@ class SourceTest(unittest.TestCase):
         self.assertEqual((result.returncode, result.stderr), (0, ""))
 
     def test_every_data_file_is_installed(self):
-        with mock.patch("setuptools.setup") as setup:
+        setup = mock.Mock()
+        with mock.patch.dict("sys.modules", setuptools=mock.Mock(setup=setup)):
             runpy.run_path(str(ROOT / "setup.py"))
         package = ROOT / "src/slingshot"
         installed = {path for pattern in setup.call_args.kwargs["package_data"]["slingshot"]
