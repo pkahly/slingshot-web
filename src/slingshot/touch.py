@@ -76,7 +76,7 @@ class TouchControls:
             TouchButton("less", (width - 320, y, 90, 70), lambda: game.change_power(-Settings.POWER_STEP), True),
             TouchButton("more", (width - 220, y, 90, 70), lambda: game.change_power(Settings.POWER_STEP), True),
             TouchButton("fire", (width - 120, y, 110, 70), game.fire),
-            TouchButton("pause", (width - 230, 5, 70, 60), game.escape),
+            TouchButton("pause", (width - 230, 5, 70, 60), game.menus.escape),
         ]
 
     def button(self, name):

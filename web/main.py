@@ -1,14 +1,15 @@
-"""The game in a browser. Built by web/build.sh, which adds the desktop script as game.py."""
+"""The game in a browser. Built by web/build.sh."""
 import asyncio
 import platform
 import time
 
 import pygame
 
-import game
 from slingshot.display import FrameStats, phone_frame
+from slingshot.game import Game
 from slingshot.menu import write
 from slingshot.settings import Settings
+from slingshot.view import View
 
 # Drawing takes most of the time on a phone, so there are fewer pixels than the screen has.
 screen = platform.window.screen
@@ -21,18 +22,24 @@ Settings.TOUCH = bool(platform.window.matchMedia("(pointer: coarse)").matches)
 Settings.AI_PLAYER = 2
 
 
-class WebGame(game.Game):
-    def __init__(self):
+class WebView(View):
+    def __init__(self, fullscreen):
         self.stats = FrameStats()
-        super().__init__()
+        super().__init__(fullscreen)
+
+    def desktop_size(self):
+        return SIZE
 
     def set_fullscreen(self, fullscreen):
-        self.fullscreen = fullscreen
         pygame.display.set_mode(SIZE)
 
-    def draw_status(self):
-        super().draw_status()
+    def draw_status(self, game):
+        super().draw_status(game)
         write(self.screen, self.stats.text, Settings.font, (255, 255, 0), midtop=(Settings.WIDTH / 2, 30))
+
+
+class WebGame(Game):
+    VIEW = WebView
 
     async def run(self):
         """Draw as often as the browser allows, at most once per update, and keep the speed of the game constant."""
@@ -46,14 +53,13 @@ class WebGame(game.Game):
             if due < 1:
                 continue
             for event in pygame.event.get():
-                self.handle_event(event)
+                self.events.handle(event)
             for _ in range(min(int(due), MAX_CATCH_UP)):
                 self.update()
             due %= 1
             self.draw()
             shown = time.perf_counter()
-            self.stats.add(shown, shown - now)
+            self.view.stats.add(shown, shown - now)
 
 
-pygame.display.get_desktop_sizes = lambda: [SIZE]
 asyncio.run(WebGame().run())

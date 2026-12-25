@@ -11,7 +11,6 @@ rm -rf $app
 mkdir -p $app
 cp -r src/slingshot $app/
 rm -rf $app/slingshot/__pycache__
-cp src/bin/slingshot $app/game.py
 cp web/main.py $app/
 cp src/slingshot/data/icon64x64.png $app/favicon.png
 

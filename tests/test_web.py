@@ -5,14 +5,13 @@ import runpy
 import shutil
 import struct
 import subprocess
-import sys
 import tarfile
 import unittest
 import zipfile
 from types import SimpleNamespace
 from unittest import mock
 
-from support import ROOT, SCRIPT, GameTestCase
+from support import ROOT, GameTestCase
 
 WEB = ROOT / "web"
 
@@ -78,8 +77,6 @@ class WebGameTest(GameTestCase):
             screen=SimpleNamespace(width=1920, height=1080),
             matchMedia=lambda query: SimpleNamespace(matches={"(pointer: coarse)": coarse}[query]))
         with mock.patch.object(platform, "window", window, create=True), \
-                mock.patch.dict(sys.modules, game=self.main), \
-                mock.patch("pygame.display.get_desktop_sizes"), \
                 mock.patch("asyncio.run", side_effect=lambda loop: loop.close()):
             self.game = runpy.run_path(str(WEB / "main.py"))["WebGame"]()
 
@@ -96,14 +93,14 @@ class WebGameTest(GameTestCase):
         for coarse in (True, False):
             with self.subTest(coarse=coarse):
                 self.open_page(coarse)
-                self.assertEqual("Tap" in str(self.game.help_menu.body), coarse)
-                self.assertEqual("Esc" in str(self.game.help_menu.body), not coarse)
+                self.assertEqual("Tap" in str(self.game.menus.help.body), coarse)
+                self.assertEqual("Esc" in str(self.game.menus.help.body), not coarse)
 
     def test_menus_leave_out_what_a_page_cannot_do(self):
         for coarse in (True, False):
             with self.subTest(coarse=coarse):
                 self.open_page(coarse)
-                labels = {row.label for menu in (self.game.title_menu, self.game.pause_menu, self.game.settings_menu)
+                labels = {row.label for menu in (self.game.menus.title, self.game.menus.pause, self.game.menus.settings)
                           for row in menu.rows}
                 self.assertTrue(labels.isdisjoint({"Quit", "Fullscreen"}))
 
@@ -112,7 +109,7 @@ class PublishedSiteTest(unittest.TestCase):
     """The site in the root of the repository is up to date with its sources. Run web/build.sh if not."""
 
     def test_archives_contain_the_sources(self):
-        expected = {"assets/game.py": SCRIPT, "assets/main.py": WEB / "main.py"}
+        expected = {"assets/main.py": WEB / "main.py"}
         for path in (ROOT / "src/slingshot").rglob("*"):
             if path.is_file() and "__pycache__" not in path.parts:
                 expected["assets/" + path.relative_to(ROOT / "src").as_posix()] = path

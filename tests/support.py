@@ -1,6 +1,5 @@
 """Shared fixtures. Import before pygame or slingshot."""
-import importlib.machinery
-import importlib.util
+import importlib
 import os
 import sys
 import tempfile
@@ -21,14 +20,6 @@ sys.dont_write_bytecode = True
 import pygame
 
 
-def load_script():
-    loader = importlib.machinery.SourceFileLoader("slingshot_main", str(SCRIPT))
-    spec = importlib.util.spec_from_loader(loader.name, loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    return module
-
-
 def keydown(key, mod=0):
     return pygame.event.Event(pygame.KEYDOWN, key=key, mod=mod)
 
@@ -39,7 +30,7 @@ class GameTestCase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.main = load_script()
+        cls.main = importlib.import_module("slingshot.game")
 
     def setUp(self):
         from slingshot.settings import Settings
@@ -55,7 +46,7 @@ class GameTestCase(unittest.TestCase):
             return self.main.Game()
 
     def start(self):
-        self.game.menu = None
+        self.game.menus.current = None
         self.step()
 
     def step(self, n=1):
@@ -65,13 +56,13 @@ class GameTestCase(unittest.TestCase):
 
     def to_window(self, units):
         """Return where a position in playfield units is in the window."""
-        frame = self.game.screen.get_rect()
+        frame = self.game.view.screen.get_rect()
         shown = frame.fit(pygame.display.get_surface().get_rect())
         return [round(o + u * self.Settings.SCALE * shown.w / frame.w) for o, u in zip(shown.topleft, units)]
 
     def choose(self, menu, item):
         """Activate a named row of a menu."""
-        self.game.menu = menu
+        self.game.menus.current = menu
         menu.focus = [row.label for row in menu.rows].index(item)
         menu.activate()
         self.step()

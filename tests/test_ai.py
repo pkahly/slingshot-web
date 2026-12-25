@@ -11,7 +11,7 @@ class AITest(GameTestCase):
     def setUp(self):
         super().setUp()
         random.seed(1)
-        self.game.ai_player = 2
+        self.game.preferences.ai_player = 2
         self.game.game_init()
         self.start()
         self.set_planets()
@@ -51,7 +51,7 @@ class AITest(GameTestCase):
         self.assertEqual(self.aim(2), before)
 
     def test_waits_while_paused(self):
-        self.game.escape()
+        self.game.menus.escape()
         before = self.aim(2)
         self.step(200)
         self.assertFalse(self.game.firing)

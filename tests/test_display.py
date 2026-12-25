@@ -18,7 +18,7 @@ class DisplayTest(GameTestCase):
         for desktop in ((1920, 1080), (2560, 1440), (1366, 768), (3440, 1440), (1024, 768)):
             with self.subTest(desktop=desktop), self.spy_set_mode() as set_mode:
                 game = self.new_game(desktop)
-                self.assertEqual(game.screen.get_size(), desktop)
+                self.assertEqual(game.view.screen.get_size(), desktop)
                 set_mode.assert_called_once_with(desktop, pygame.FULLSCREEN)
 
     def test_playfield_matches_screen_shape(self):
@@ -32,13 +32,13 @@ class DisplayTest(GameTestCase):
         with self.spy_set_mode() as set_mode:
             game = self.new_game((1080, 1920))
         self.assertEqual(self.Settings.WIDTH, 800)
-        self.assertEqual(game.screen.get_size(), (1080, 810))
+        self.assertEqual(game.view.screen.get_size(), (1080, 810))
         set_mode.assert_called_once_with((1080, 1920), pygame.FULLSCREEN)
 
     def test_window_is_resizable_and_smaller_than_desktop(self):
         self.game = self.new_game((1920, 1080))
         with self.spy_set_mode() as set_mode:
-            self.choose(self.game.settings_menu, "Fullscreen")
+            self.choose(self.game.menus.settings, "Fullscreen")
         set_mode.assert_called_once_with((1440, 810), pygame.RESIZABLE)
 
     def test_present_fits_and_centers_frame(self):
@@ -68,7 +68,7 @@ class DisplayTest(GameTestCase):
         for desktop in ((800, 600), (1600, 1200)):
             game = self.new_game(desktop)
             sizes.append((game.players[1].image.get_width(), game.missile.image.get_width(),
-                          game.background.get_width(), self.Settings.font.get_height()))
+                          game.view.background.get_width(), self.Settings.font.get_height()))
         for small, large in zip(*sizes):
             self.assertAlmostEqual(large, 2 * small, delta=2)
 
@@ -134,12 +134,12 @@ class DisplayTest(GameTestCase):
         self.game = self.new_game((1920, 1080))
         self.start()
         self.set_planets()
-        self.game.show_round = 0
-        self.game.camera.zoom = 2
+        self.game.view.show_round = 0
+        self.game.view.camera.zoom = 2
         self.game.draw()
         # the frame of the playfield covers the middle half
         for pos in ((480, 540), (960, 270)):
-            self.assertEqual(self.game.screen.get_at(pos)[:3], (150, 150, 150))
+            self.assertEqual(self.game.view.screen.get_at(pos)[:3], (150, 150, 150))
 
     def test_sprites_shrink_with_the_zoom(self):
         from slingshot.display import draw_sprites

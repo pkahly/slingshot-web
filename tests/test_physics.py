@@ -130,7 +130,7 @@ class PhysicsTest(GameTestCase):
             self.assertEqual(len({p.get_n() for p in planets}), len(planets))
             self.assert_separate(planets)
             for p in planets:
-                self.assertTrue(self.game.screen.get_rect().contains(p.image.get_rect(center=p.pos)))
+                self.assertTrue(self.game.view.screen.get_rect().contains(p.image.get_rect(center=p.pos)))
 
     def test_generated_black_holes(self):
         self.Settings.MAX_PLANETS, self.Settings.MAX_BLACKHOLES = 0, 3

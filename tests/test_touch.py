@@ -29,7 +29,7 @@ class TouchTest(GameTestCase):
         if name:
             pos = self.game.controls.button(name).rect.center
         x, y = (n / size for n, size in zip(self.to_window(pos), pygame.display.get_surface().get_size()))
-        self.game.handle_event(pygame.event.Event(kind, finger_id=finger, x=x, y=y))
+        self.game.events.handle(pygame.event.Event(kind, finger_id=finger, x=x, y=y))
 
     def down(self, name, finger=1):
         self.finger(pygame.FINGERDOWN, name, finger=finger)
@@ -49,8 +49,8 @@ class TouchTest(GameTestCase):
                           ("less", pygame.K_DOWN), ("more", pygame.K_UP)):
             with self.subTest(button=name):
                 self.ship.init()
-                self.game.handle_event(keydown(key))
-                self.game.handle_event(pygame.event.Event(pygame.KEYUP, key=key))
+                self.game.events.handle(keydown(key))
+                self.game.events.handle(pygame.event.Event(pygame.KEYUP, key=key))
                 expected = self.aim()
                 self.ship.init()
                 self.assertNotEqual(self.aim(), expected)
@@ -108,9 +108,9 @@ class TouchTest(GameTestCase):
     def test_pause_stops_held_buttons(self):
         self.down("right", finger=1)
         self.down("pause", finger=2)
-        self.assertIs(self.game.menu, self.game.pause_menu)
+        self.assertIs(self.game.menus.current, self.game.menus.pause)
         before = self.ship.get_angle()
-        self.game.escape()
+        self.game.menus.escape()
         self.step(30)
         self.assertEqual(self.ship.get_angle(), before)
 
@@ -141,7 +141,7 @@ class TouchTest(GameTestCase):
     def test_a_mouse_works_too(self):
         def click(kind, name, **extra):
             pos = self.to_window(self.game.controls.button(name).rect.center)
-            self.game.handle_event(pygame.event.Event(kind, pos=pos, button=1, **extra))
+            self.game.events.handle(pygame.event.Event(kind, pos=pos, button=1, **extra))
         click(pygame.MOUSEBUTTONDOWN, "more")
         click(pygame.MOUSEBUTTONUP, "more")
         self.step(30)
@@ -175,8 +175,8 @@ class TouchTest(GameTestCase):
         self.assertFalse(self.game.firing)
 
     def test_menus_suit_a_phone(self):
-        self.assertNotIn("Esc", str(self.game.help_menu.body))
-        self.assertIn("Tap", str(self.game.help_menu.body))
+        self.assertNotIn("Esc", str(self.game.menus.help.body))
+        self.assertIn("Tap", str(self.game.menus.help.body))
 
     def test_prompt_after_round(self):
         font = mock.Mock(wraps=self.Settings.font)

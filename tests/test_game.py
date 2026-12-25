@@ -1,7 +1,8 @@
+import runpy
 import unittest
 from unittest import mock
 
-from support import SETTINGS_DIR, GameTestCase, keydown
+from support import SCRIPT, SETTINGS_DIR, GameTestCase, keydown
 
 import pygame
 
@@ -18,7 +19,7 @@ class GameTest(GameTestCase):
         self.assertFalse(self.game.round_over)
 
     def test_game_over_after_last_round(self):
-        self.game.max_rounds = 1
+        self.game.preferences.max_rounds = 1
         self.game.game_init()
         self.fire_at_opponent()
         self.step(150)
@@ -48,17 +49,17 @@ class GameTest(GameTestCase):
         zooms = []
         while self.game.firing:
             self.step()
-            zooms.append(self.game.camera.zoom)
+            zooms.append(self.game.view.camera.zoom)
         self.assertEqual(zooms[0], 1)
         self.assertGreater(max(zooms), 2.5)
         self.step(200)
-        self.assertEqual(self.game.camera.zoom, 1)
+        self.assertEqual(self.game.view.camera.zoom, 1)
 
     def test_latest_path_of_the_current_player_stands_out(self):
         self.start()
         self.set_planets()
-        self.game.background.fill((0, 0, 0))
-        self.game.show_round = 0
+        self.game.view.background.fill((0, 0, 0))
+        self.game.view.show_round = 0
         ships = self.place_ship(1, 150), self.place_ship(2, 450)
 
         def shoot():
@@ -71,7 +72,7 @@ class GameTest(GameTestCase):
             self.game.draw()
 
         def colors():
-            return [self.game.screen.get_at(pos)[:3] for pos in ((200, 150), (600, 450))]
+            return [self.game.view.screen.get_at(pos)[:3] for pos in ((200, 150), (600, 450))]
 
         def faded(ship):
             return tuple(c * 125 // 255 for c in ship.color)
@@ -98,28 +99,28 @@ class GameTest(GameTestCase):
         assert_colors(faded(ships[0]), ships[1].color)
         self.game.round_init()
         self.set_planets()
-        self.game.show_round = 0
+        self.game.view.show_round = 0
         self.place_ship(1, 300), self.place_ship(2, 300)
         self.game.player = 0
         self.game.draw()
         assert_colors((0, 0, 0), (0, 0, 0))
 
     def test_winning_path_stays_bright(self):
-        self.game.background.fill((0, 0, 0))
+        self.game.view.background.fill((0, 0, 0))
         self.fire_at_opponent()
-        self.assertEqual(self.game.trails.get_at((200, 300))[:3], self.game.players[1].color)
+        self.assertEqual(self.game.view.trails.shown.get_at((200, 300))[:3], self.game.players[1].color)
 
     def test_camera_stands_still_while_paused(self):
         self.start()
-        self.game.camera.zoom = 2
-        self.game.escape()
+        self.game.view.camera.zoom = 2
+        self.game.menus.escape()
         self.step(5)
-        self.assertEqual(self.game.camera.zoom, 2)
+        self.assertEqual(self.game.view.camera.zoom, 2)
 
     def test_new_round_starts_without_zoom(self):
-        self.game.camera.zoom = 2
+        self.game.view.camera.zoom = 2
         self.game.round_init()
-        self.assertEqual(self.game.camera.zoom, 1)
+        self.assertEqual(self.game.view.camera.zoom, 1)
 
     def test_bounce_halves_particles(self):
         self.Settings.BOUNCE = True
@@ -133,14 +134,14 @@ class GameTest(GameTestCase):
         self.step()
 
     def test_opens_fullscreen_by_default(self):
-        self.assertTrue(self.game.fullscreen)
+        self.assertTrue(self.game.preferences.fullscreen)
         self.assertTrue(pygame.display.get_surface().get_flags() & pygame.FULLSCREEN)
 
     def test_windowed_choice_is_remembered(self):
-        self.choose(self.game.settings_menu, "Fullscreen")
-        self.game.save_settings()
+        self.choose(self.game.menus.settings, "Fullscreen")
+        self.game.preferences.save()
         game = self.new_game(self.DESKTOP)
-        self.assertFalse(game.fullscreen)
+        self.assertFalse(game.preferences.fullscreen)
         self.assertFalse(pygame.display.get_surface().get_flags() & pygame.FULLSCREEN)
 
     def test_run_handles_keys_and_quits(self):
@@ -180,14 +181,14 @@ class GameTest(GameTestCase):
     def test_last_round_with_each_outcome(self):
         for victim, shooter in ((1, 2), (2, 1)):
             with self.subTest(victim=victim):
-                self.game.max_rounds = 1
+                self.game.preferences.max_rounds = 1
                 self.game.game_init()
                 self.hit_player(victim, shooter)
                 self.assertTrue(self.game.game_over)
                 self.step(150)
 
     def test_tied_game(self):
-        self.game.max_rounds = 1
+        self.game.preferences.max_rounds = 1
         self.game.game_init()
         self.game.players[1].add_score(-2000)
         self.hit_player(victim=2, shooter=1)
@@ -195,7 +196,7 @@ class GameTest(GameTestCase):
         self.assertTrue(self.game.game_over)
 
     def test_new_game_follows_last_round(self):
-        self.game.max_rounds = 1
+        self.game.preferences.max_rounds = 1
         self.game.game_init()
         self.fire_at_opponent()
         self.game.fire()
@@ -257,16 +258,16 @@ class GameTest(GameTestCase):
         self.assertEqual(len(self.game.particlesystem), self.Settings.n_PARTICLES_5)
 
     def test_bounce_and_round_count_draw(self):
-        self.game.bounce = True
-        self.game.max_rounds = 3
+        self.game.preferences.bounce = True
+        self.game.preferences.max_rounds = 3
         self.game.game_init()
         self.start()
         self.step(80)
-        self.assertGreaterEqual(self.game.bounce_count, 125 - 7)
-        self.assertLessEqual(self.game.bounce_count, 255)
+        self.assertGreaterEqual(self.game.view.bounce_count, 125 - 7)
+        self.assertLessEqual(self.game.view.bounce_count, 255)
 
     def test_random_style_varies_between_local_rounds(self):
-        self.game.random = True
+        self.game.preferences.random = True
         self.game.game_init()
         styles = set()
         for _ in range(200):
@@ -280,7 +281,7 @@ class GameTest(GameTestCase):
         player = self.game.players[1]
         for mod, power, angle in cases:
             with self.subTest(mod=mod):
-                self.game.menu = None
+                self.game.menus.current = None
                 self.game.player = 1
                 player.init()
                 self.press(keydown(pygame.K_UP, mod), keydown(pygame.K_RIGHT, mod))
@@ -294,7 +295,7 @@ class GameTest(GameTestCase):
         for key in (pygame.K_SPACE, pygame.K_RETURN):
             with self.subTest(key=key):
                 self.game.game_init()
-                self.game.menu = None
+                self.game.menus.current = None
                 self.game.player = 1
                 self.press(keydown(key))
                 self.assertEqual(self.game.players[1].attempts, 1)
@@ -312,18 +313,18 @@ class GameTest(GameTestCase):
         pygame.event.post(keydown(pygame.K_ESCAPE))
         pygame.event.post(pygame.event.Event(pygame.QUIT))
         self.game.run()
-        self.assertIs(self.game.menu, self.game.pause_menu)
+        self.assertIs(self.game.menus.current, self.game.menus.pause)
 
     def test_quick_kill_is_not_announced_as_game_over(self):
         self.hit_player(victim=2, shooter=1)
-        with mock.patch.object(self.game, "draw_banner") as banner:
+        with mock.patch.object(self.game.view, "draw_banner") as banner:
             self.game.draw()
         banner.assert_called_once_with("Round 1", 25)
 
     def test_prompt_after_round(self):
         for rounds, prompt in ((1, "new game"), (0, "new round")):
             with self.subTest(prompt=prompt):
-                self.game.max_rounds = rounds
+                self.game.preferences.max_rounds = rounds
                 self.game.game_init()
                 self.game.round = rounds or 12
                 font = mock.Mock(wraps=self.Settings.font)
@@ -341,11 +342,16 @@ class GameTest(GameTestCase):
             self.main.sys.stdout.close()
         self.assertEqual((SETTINGS_DIR / "logfile.txt").read_text(), "ran\n")
 
+    def test_script_starts_the_game(self):
+        with mock.patch.object(self.main, "main") as main:
+            runpy.run_path(str(SCRIPT), run_name="__main__")
+        main.assert_called_once_with()
+
     def test_save_creates_missing_dir(self):
         for path in SETTINGS_DIR.iterdir():
             path.unlink()
         SETTINGS_DIR.rmdir()
-        self.game.save_settings()
+        self.game.preferences.save()
         self.assertTrue((SETTINGS_DIR / "settings").exists())
 
     def test_every_setting_survives_restart(self):
@@ -353,18 +359,19 @@ class GameTest(GameTestCase):
         for value in (True, False):
             with self.subTest(value=value):
                 for flag in flags:
-                    setattr(self.game, flag, value)
+                    setattr(self.game.preferences, flag, value)
                 self.Settings.PARTICLES = value
-                self.game.max_planets, self.game.max_blackholes = 7, 2
-                self.game.ai_player = 3
-                self.game.timeout, self.game.max_rounds = 1000, 12
-                self.game.save_settings()
+                self.game.preferences.max_planets, self.game.preferences.max_blackholes = 7, 2
+                self.game.preferences.ai_player = 3
+                self.game.preferences.timeout, self.game.preferences.max_rounds = 1000, 12
+                self.game.preferences.save()
                 self.Settings.PARTICLES = True
                 game = self.new_game(self.DESKTOP)
-                self.assertEqual([getattr(game, f) for f in flags], [value] * len(flags))
+                self.assertEqual([getattr(game.preferences, f) for f in flags], [value] * len(flags))
                 self.assertEqual(self.Settings.PARTICLES, value)
-                self.assertEqual((game.max_planets, game.max_blackholes, game.timeout, game.max_rounds, game.ai_player),
-                                 (7, 2, 1000, 12, 3))
+                prefs = game.preferences
+                self.assertEqual((prefs.max_planets, prefs.max_blackholes, prefs.timeout, prefs.max_rounds,
+                                  prefs.ai_player), (7, 2, 1000, 12, 3))
 
 
 if __name__ == "__main__":
