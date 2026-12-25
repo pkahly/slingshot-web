@@ -22,10 +22,12 @@ Or install it with `pip install .`
 
 ## Web version
 
-GitHub Pages serves the root of this repository. After changing `src` or `web`, update the built files there:
+Every push to `main` is built, tested and published on GitHub Pages, see `.github/workflows/deploy.yml`.
+
+To try it locally:
 
     web/build.sh
-    python3 -m http.server 8123
+    python3 -m http.server 8123 -d build/web/slingshot/build/web
 
 Then open http://127.0.0.1:8123. On `localhost`, pygbag looks for its packages on a development server instead.
 

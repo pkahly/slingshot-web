@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the web version and copy it to the root of the repository, which GitHub Pages serves.
+# Build the web version into build/web/slingshot/build/web, which any web server can serve.
 set -e
 cd "$(dirname "$0")/.."
 
@@ -20,4 +20,3 @@ site=$app/build/web
 sed -i -e '/<\/head>/{e cat web/head.html' -e '}' $site/index.html
 grep -q manifest.json $site/index.html
 cp web/manifest.json web/fullscreen.js web/icon-*.png $site/
-cp $site/{index.html,favicon.png,slingshot.apk,slingshot.tar.gz,manifest.json,fullscreen.js,icon-*.png} .

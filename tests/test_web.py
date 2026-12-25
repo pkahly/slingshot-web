@@ -1,4 +1,5 @@
 import json
+import os
 import platform
 import re
 import runpy
@@ -14,6 +15,7 @@ from unittest import mock
 from support import ROOT, GameTestCase
 
 WEB = ROOT / "web"
+SITE = ROOT / "build/web/slingshot/build/web"
 
 # Runs fullscreen.js in a stand-in for a browser and prints the calls that a tap causes.
 HARNESS = """
@@ -123,25 +125,26 @@ class WebGameTest(GameTestCase):
                 self.assertTrue(labels.isdisjoint({"Quit", "Fullscreen"}))
 
 
-class PublishedSiteTest(unittest.TestCase):
-    """The site in the root of the repository is up to date with its sources. Run web/build.sh if not."""
+@unittest.skipUnless(os.environ.get("CI"), "a local build may be missing or old")
+class BuiltSiteTest(unittest.TestCase):
+    """The site made by web/build.sh contains the sources."""
 
     def test_archives_contain_the_sources(self):
         expected = {"assets/main.py": WEB / "main.py"}
         for path in (ROOT / "src/slingshot").rglob("*"):
             if path.is_file() and "__pycache__" not in path.parts:
                 expected["assets/" + path.relative_to(ROOT / "src").as_posix()] = path
-        with tarfile.open(ROOT / "slingshot.tar.gz") as tar, zipfile.ZipFile(ROOT / "slingshot.apk") as apk:
+        with tarfile.open(SITE / "slingshot.tar.gz") as tar, zipfile.ZipFile(SITE / "slingshot.apk") as apk:
             for name, path in expected.items():
                 with self.subTest(name=name):
                     self.assertEqual(tar.extractfile(name).read(), path.read_bytes())
                     self.assertEqual(apk.read(name), path.read_bytes())
 
     def test_page_files_are_copies(self):
-        self.assertIn((WEB / "head.html").read_text().strip(), (ROOT / "index.html").read_text())
+        self.assertIn((WEB / "head.html").read_text().strip(), (SITE / "index.html").read_text())
         for path in [WEB / "manifest.json", WEB / "fullscreen.js", *WEB.glob("icon-*.png")]:
             with self.subTest(name=path.name):
-                self.assertEqual((ROOT / path.name).read_bytes(), path.read_bytes())
+                self.assertEqual((SITE / path.name).read_bytes(), path.read_bytes())
 
 
 if __name__ == "__main__":
