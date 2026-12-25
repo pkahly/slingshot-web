@@ -35,6 +35,10 @@ The build uses pygbag, which it installs into `build/venv`. The page loads Pytho
 
 Add `?fps` to the address to see the frame rate.
 
+## Sound effects
+
+`tools/make_sounds.py` generates them. It requires numpy and ffmpeg.
+
 ## Tests
 
     python3 -m unittest discover tests

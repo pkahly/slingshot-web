@@ -370,15 +370,15 @@ class GameTest(GameTestCase):
             with self.subTest(value=value):
                 for flag in flags:
                     setattr(self.game.preferences, flag, value)
-                self.Settings.PARTICLES = value
+                self.Settings.PARTICLES = self.Settings.SOUND = value
                 self.game.preferences.max_planets, self.game.preferences.max_blackholes = 7, 2
                 self.game.preferences.ai_player = 3
                 self.game.preferences.timeout, self.game.preferences.max_rounds = 1000, 12
                 self.game.preferences.save()
-                self.Settings.PARTICLES = True
+                self.Settings.PARTICLES = self.Settings.SOUND = True
                 game = self.new_game(self.DESKTOP)
                 self.assertEqual([getattr(game.preferences, f) for f in flags], [value] * len(flags))
-                self.assertEqual(self.Settings.PARTICLES, value)
+                self.assertEqual((self.Settings.PARTICLES, self.Settings.SOUND), (value, value))
                 prefs = game.preferences
                 self.assertEqual((prefs.max_planets, prefs.max_blackholes, prefs.timeout, prefs.max_rounds,
                                   prefs.ai_player), (7, 2, 1000, 12, 3))

@@ -168,7 +168,8 @@ class MenuTest(GameTestCase):
         for label, owner, attr in (("Fixed power", self.game.preferences, "fixed_power"),
                                    ("Bouncing walls", self.game.preferences, "bounce"),
                                    ("Fullscreen", self.game.preferences, "fullscreen"),
-                                   ("Particles", self.Settings, "PARTICLES")):
+                                   ("Particles", self.Settings, "PARTICLES"),
+                                   ("Sound effects", self.Settings, "SOUND")):
             with self.subTest(label=label):
                 self.game.menus.current = self.game.menus.settings
                 self.focus(label)

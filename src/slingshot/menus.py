@@ -57,10 +57,11 @@ class Menus:
             Toggle("Fixed power", preferences, "fixed_power", enabled=not_random, hint="Every shot has the same power"),
             Toggle("Bouncing walls", preferences, "bounce", enabled=not_random,
                    hint="Missiles bounce off the edges of the screen"),
-            Heading("Display"),
+            Heading("Display and sound"),
             *([] if Settings.WEB else [
                 Toggle("Fullscreen", preferences, "fullscreen", game.view.set_fullscreen, hint="Applies immediately")]),
             Toggle("Particles", Settings, "PARTICLES", hint="Debris from explosions. Applies immediately"),
+            Toggle("Sound effects", Settings, "SOUND", hint="Applies immediately"),
             Button("Start game with these settings", self.ask_new_game, enabled=preferences.changed,
                    hint="Match and style changes apply to the next game"),
             back,

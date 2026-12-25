@@ -77,6 +77,7 @@ class Preferences:
             setattr(self, pending, value(key, getattr(Settings, active)))
         self.fullscreen = value("Fullscreen", Settings.FULLSCREEN)
         Settings.PARTICLES = value("Particles", Settings.PARTICLES)
+        Settings.SOUND = value("Sound", Settings.SOUND)
 
     def save(self):
         os.makedirs(SETTINGS_DIR, exist_ok=True)
@@ -85,3 +86,4 @@ class Preferences:
                 f.write("%s: %d\n" % (key, getattr(self, pending)))
             f.write("Fullscreen: %d\n" % self.fullscreen)
             f.write("Particles: %d\n" % Settings.PARTICLES)
+            f.write("Sound: %d\n" % Settings.SOUND)

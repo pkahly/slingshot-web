@@ -142,6 +142,7 @@ class Missile(Particle):
     def __init__(self):
         Particle.__init__(self)
         self.image = scaled(load_image("shot.png", (0, 0, 0))[0])
+        self.bounced = False # during the latest tick
 
     def launch(self, player, trail_screens):
         """ Fire from a player's ship. The path is drawn on each of the given surfaces. """
@@ -150,6 +151,11 @@ class Missile(Particle):
         self.flight = Settings.MAX_FLIGHT
         self.pos = player.get_launchpoint()
         self.v = velocity(player.get_power(), math.radians(player.get_angle()))
+
+    def bounce(self):
+        v = self.v
+        Particle.bounce(self)
+        self.bounced = self.v != v
 
     def update_players(self, players):
         """ Stop at a ship. Return 0 if one was hit and 1 otherwise. """
@@ -167,6 +173,7 @@ class Missile(Particle):
         write(screen, text, Settings.font, WHITE, midbottom=(Settings.WIDTH / 2, Settings.HEIGHT - 6))
 
     def update(self, planets, players):
+        self.bounced = False
         result = Particle.update(self, planets) * self.update_players(players)
         # Nothing is drawn when the missile enters a black hole.
         if result != -1:

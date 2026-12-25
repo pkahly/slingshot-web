@@ -54,6 +54,7 @@ class Settings:
     BOUNCE = False
     FIXED_POWER = False
     PARTICLES = True
+    SOUND = True
     RANDOM = False
     POWER = 200
 

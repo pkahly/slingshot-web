@@ -19,6 +19,25 @@ from slingshot.settings import Settings
 SITE = ROOT / "build/web/slingshot/build/web"
 LOAD_TIME, REACTION_TIME = 60, 10 # seconds
 
+# Measures what the page sends to the speakers.
+LISTEN = """
+const connect = AudioNode.prototype.connect;
+const listeners = [];
+AudioNode.prototype.connect = function (target, ...rest) {
+    if (target instanceof AudioDestinationNode) {
+        const analyser = this.context.createAnalyser();
+        connect.call(this, analyser);
+        listeners.push(analyser);
+    }
+    return connect.call(this, target, ...rest);
+};
+window.isLoud = () => listeners.some((analyser) => {
+    const samples = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(samples);
+    return samples.some((sample) => Math.abs(sample) > 0.05);
+});
+"""
+
 DESKTOP = {"viewport": {"width": 1280, "height": 720}}
 PHONE = {"viewport": {"width": 844, "height": 390}, "screen": {"width": 844, "height": 390},
          "is_mobile": True, "has_touch": True}
@@ -58,12 +77,17 @@ def wait_for(page, menu, seconds, step):
         page.wait_for_timeout(250)
 
 
-def play(page, url, start, pause):
+def play(page, url, start, fire, pause):
+    page.add_init_script(LISTEN)
     page.on("pageerror", lambda error: print("  page error:", error))
     page.goto(url)
     wait_for(page, True, LOAD_TIME, "title menu appears")
     start()
     wait_for(page, False, REACTION_TIME, "game starts")
+    # Does nothing when the AI begins, which fires by itself.
+    fire()
+    page.wait_for_function("isLoud()", timeout=REACTION_TIME * 1000)
+    print("  ok: shot is heard")
     pause()
     wait_for(page, True, REACTION_TIME, "game pauses")
 
@@ -79,15 +103,17 @@ def main():
 
         print("Desktop, with keys")
         page = browser.new_page(**DESKTOP)
-        play(page, url, lambda: page.keyboard.press("Enter"), lambda: page.keyboard.press("Escape"))
+        play(page, url, lambda: page.keyboard.press("Enter"), lambda: page.keyboard.press("Space"),
+             lambda: page.keyboard.press("Escape"))
         page.close()
 
         print("Phone, with touches")
         page = browser.new_page(**PHONE)
         width, height = PHONE["viewport"].values()
         unit = height / Settings.HEIGHT
-        # The Play button in the title menu, and the pause button, see touch.py
+        # The Play button in the title menu, the fire button and the pause button, see touch.py
         play(page, url, lambda: page.touchscreen.tap(width / 2, height * 0.51),
+             lambda: page.touchscreen.tap(width - 65 * unit, height - 45 * unit),
              lambda: page.touchscreen.tap(width - 195 * unit, 35 * unit))
         browser.close()
 

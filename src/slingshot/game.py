@@ -36,6 +36,7 @@ from slingshot.planet import Blackhole, Planet
 from slingshot.player import Dummy, Player
 from slingshot.preferences import SETTINGS_DIR, Preferences
 from slingshot.settings import Settings
+from slingshot.sounds import Sounds
 from slingshot.touch import TouchControls
 from slingshot.view import View
 
@@ -47,6 +48,7 @@ class Game:
     def __init__(self):
         self.preferences = Preferences()
         self.view = self.VIEW(self.preferences.fullscreen)
+        self.sounds = Sounds()
         self.clock = pygame.time.Clock()
 
         self.players = (Dummy(), Player(1), Player(2))
@@ -147,6 +149,7 @@ class Game:
             self.round_init()
         elif not self.firing:
             self.missile.launch(self.players[self.player], self.view.trails.begin(self.player))
+            self.sounds.play("fire")
             self.players[self.player].attempts += 1
             self.last = self.player
             self.player = 0
@@ -177,6 +180,8 @@ class Game:
         self.update_particles()
         if self.firing:
             self.firing = self.missile.update(self.planetsprites, self.players)
+            if self.missile.bounced:
+                self.sounds.play("bounce")
             if self.missile.flight < 0 and not self.missile.visible():
                 self.firing = 0
             if self.firing <= 0:
@@ -187,6 +192,11 @@ class Game:
                 # hole, the missile got sucked up.
                 if self.firing == 0 and self.missile.visible():
                     self.create_particlesystem(self.missile.get_impact_pos(), Settings.n_PARTICLES_10, 10)
+                    # A hit ship makes its own sound.
+                    if not any(p.shot for p in self.players[1:]):
+                        self.sounds.play("impact")
+                elif self.firing == -1:
+                    self.sounds.play("blackhole")
                 self.end_shot()
         self.view.update(self.missile.get_pos() if self.firing else None)
 
@@ -221,6 +231,7 @@ class Game:
         if self.round == Settings.MAX_ROUNDS:
             self.game_over = True
             self.view.announce()
+        self.sounds.play("explosion", "win" if self.game_over else None)
 
         self.view.show_result(self, message, rows, score_message)
 

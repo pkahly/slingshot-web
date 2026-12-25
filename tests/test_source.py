@@ -1,10 +1,12 @@
 import ast
 import os
+import runpy
 import subprocess
 import tempfile
 import unittest
 import warnings
 from pathlib import Path
+from unittest import mock
 
 from support import ROOT, SCRIPT
 
@@ -26,6 +28,15 @@ class SourceTest(unittest.TestCase):
             result = subprocess.run([ROOT / "run.sh"], cwd=folder, capture_output=True, text=True,
                                     env={**os.environ, "PATH": folder + os.pathsep + os.environ["PATH"]})
         self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    def test_every_data_file_is_installed(self):
+        with mock.patch("setuptools.setup") as setup:
+            runpy.run_path(str(ROOT / "setup.py"))
+        package = ROOT / "src/slingshot"
+        installed = {path for pattern in setup.call_args.kwargs["package_data"]["slingshot"]
+                     for path in package.glob(pattern)}
+        self.assertEqual({path for path in (package / "data").iterdir() if path.suffix not in (".py", ".pyc")
+                          and path.is_file()} - installed, set())
 
 
 if __name__ == "__main__":
