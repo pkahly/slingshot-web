@@ -1,0 +1,133 @@
+import json
+import platform
+import re
+import runpy
+import shutil
+import struct
+import subprocess
+import sys
+import tarfile
+import unittest
+import zipfile
+from types import SimpleNamespace
+from unittest import mock
+
+from support import ROOT, SCRIPT, GameTestCase
+
+WEB = ROOT / "web"
+
+# Runs fullscreen.js in a stand-in for a browser and prints the calls that a tap causes.
+HARNESS = """
+const setup = %s;
+const calls = [];
+let tap;
+console.warn = () => {};
+globalThis.document = {
+    fullscreenElement: setup.active ? {} : null,
+    documentElement: setup.supported
+        ? {requestFullscreen: async () => { calls.push("fullscreen"); if (setup.refused) throw new Error("refused"); }} : {},
+    addEventListener: (type, listener) => { if (type === "pointerup") tap = listener; },
+};
+globalThis.matchMedia = () => ({matches: setup.installed});
+globalThis.screen = {orientation: {lock: async (o) => { calls.push(o); throw new Error("unsupported"); }}};
+require(%s);
+Promise.resolve(tap({pointerType: setup.pointer})).then(() => console.log(JSON.stringify(calls)));
+"""
+
+
+class WebTest(unittest.TestCase):
+    def test_manifest_describes_an_installable_app(self):
+        manifest = json.loads((WEB / "manifest.json").read_text())
+        self.assertEqual(manifest["display"], "fullscreen")
+        self.assertEqual(manifest["orientation"], "landscape")
+        self.assertTrue(manifest["name"] and manifest["start_url"])
+        self.assertLessEqual({"192x192", "512x512"}, {icon["sizes"] for icon in manifest["icons"]})
+        for icon in manifest["icons"]:
+            with self.subTest(icon=icon["src"]):
+                header = (WEB / icon["src"]).read_bytes()[:24]
+                self.assertEqual("%dx%d" % struct.unpack(">II", header[16:24]), icon["sizes"])
+
+    def test_page_only_uses_files_that_exist(self):
+        files = re.findall(r'(?:href|src)="([^"]+)"', (WEB / "head.html").read_text())
+        self.assertIn("manifest.json", files)
+        for name in files:
+            self.assertTrue((WEB / name).is_file(), name)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_tap_enters_fullscreen(self):
+        usual = {"supported": True, "active": False, "installed": False, "refused": False, "pointer": "touch"}
+        for change, expected in (
+            ({}, ["fullscreen", "landscape"]),
+            ({"active": True}, []),
+            ({"installed": True}, []),
+            ({"pointer": "mouse"}, []),
+            ({"supported": False}, []),
+            ({"refused": True}, ["fullscreen"]),
+        ):
+            with self.subTest(**change):
+                script = HARNESS % (json.dumps({**usual, **change}), json.dumps(str(WEB / "fullscreen.js")))
+                result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.stderr, "")
+                self.assertEqual(json.loads(result.stdout), expected)
+
+
+class WebGameTest(GameTestCase):
+    def open_page(self, coarse):
+        """Run web/main.py up to its main loop, in a browser whose main pointer is a finger or a mouse."""
+        window = SimpleNamespace(
+            screen=SimpleNamespace(width=1920, height=1080),
+            matchMedia=lambda query: SimpleNamespace(matches={"(pointer: coarse)": coarse}[query]))
+        with mock.patch.object(platform, "window", window, create=True), \
+                mock.patch.dict(sys.modules, game=self.main), \
+                mock.patch("pygame.display.get_desktop_sizes"), \
+                mock.patch("asyncio.run", side_effect=lambda loop: loop.close()):
+            self.game = runpy.run_path(str(WEB / "main.py"))["WebGame"]()
+
+    def test_buttons_are_shown_only_when_the_main_pointer_is_a_finger(self):
+        for coarse in (True, False):
+            with self.subTest(coarse=coarse):
+                self.open_page(coarse)
+                self.start()
+                with mock.patch.object(self.game.controls, "draw") as draw:
+                    self.game.draw()
+                self.assertEqual(draw.called, coarse)
+
+    def test_help_matches_the_controls(self):
+        for coarse in (True, False):
+            with self.subTest(coarse=coarse):
+                self.open_page(coarse)
+                self.assertEqual("Tap" in str(self.game.help_menu.body), coarse)
+                self.assertEqual("Esc" in str(self.game.help_menu.body), not coarse)
+
+    def test_menus_leave_out_what_a_page_cannot_do(self):
+        for coarse in (True, False):
+            with self.subTest(coarse=coarse):
+                self.open_page(coarse)
+                labels = {row.label for menu in (self.game.title_menu, self.game.pause_menu, self.game.settings_menu)
+                          for row in menu.rows}
+                self.assertTrue(labels.isdisjoint({"Quit", "Fullscreen"}))
+
+
+class PublishedSiteTest(unittest.TestCase):
+    """The site in the root of the repository is up to date with its sources. Run web/build.sh if not."""
+
+    def test_archives_contain_the_sources(self):
+        expected = {"assets/game.py": SCRIPT, "assets/main.py": WEB / "main.py"}
+        for path in (ROOT / "src/slingshot").rglob("*"):
+            if path.is_file() and "__pycache__" not in path.parts:
+                expected["assets/" + path.relative_to(ROOT / "src").as_posix()] = path
+        with tarfile.open(ROOT / "slingshot.tar.gz") as tar, zipfile.ZipFile(ROOT / "slingshot.apk") as apk:
+            for name, path in expected.items():
+                with self.subTest(name=name):
+                    self.assertEqual(tar.extractfile(name).read(), path.read_bytes())
+                    self.assertEqual(apk.read(name), path.read_bytes())
+
+    def test_page_files_are_copies(self):
+        self.assertIn((WEB / "head.html").read_text().strip(), (ROOT / "index.html").read_text())
+        for path in [WEB / "manifest.json", WEB / "fullscreen.js", *WEB.glob("icon-*.png")]:
+            with self.subTest(name=path.name):
+                self.assertEqual((ROOT / path.name).read_bytes(), path.read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main()

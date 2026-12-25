@@ -1,0 +1,319 @@
+import unittest
+from unittest import mock
+
+from support import GameTestCase, keydown
+
+import pygame
+
+UP, DOWN, LEFT, RIGHT, ENTER, SPACE, ESCAPE = (pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT,
+                                               pygame.K_RETURN, pygame.K_SPACE, pygame.K_ESCAPE)
+
+
+class MenuTest(GameTestCase):
+    def setUp(self):
+        super().setUp()
+        g = self.game
+        self.menus = (g.title_menu, g.pause_menu, g.settings_menu, g.confirm_menu, g.help_menu, g.about_menu)
+
+    def keys(self, *keys):
+        self.press(*map(keydown, keys))
+
+    def labels(self, menu):
+        return [row.label for row in menu.rows]
+
+    def rect(self, label):
+        menu = self.game.menu
+        return menu.layout()[self.labels(menu).index(label)]
+
+    def mouse(self, kind, units):
+        """Send a mouse event at a position in playfield units."""
+        extra = {"button": 1} if kind == pygame.MOUSEBUTTONDOWN else {}
+        self.press(pygame.event.Event(kind, pos=self.to_window(units), **extra))
+
+    def click(self, label):
+        self.mouse(pygame.MOUSEBUTTONDOWN, self.rect(label).center)
+
+    def test_every_menu_fits_and_draws(self):
+        for desktop in ((800, 600), (1920, 1080)):
+            self.game = self.new_game(desktop)
+            for name in ("title", "pause", "settings", "confirm", "help", "about"):
+                with self.subTest(desktop=desktop, menu=name):
+                    self.game.menu = getattr(self.game, name + "_menu")
+                    before = self.game.screen.copy()
+                    self.game.draw()
+                    self.assertNotEqual(pygame.image.tobytes(before, "RGB"),
+                                        pygame.image.tobytes(self.game.screen, "RGB"))
+                    field = pygame.Rect(0, 0, self.Settings.WIDTH, self.Settings.HEIGHT)
+                    self.assertTrue(field.contains(self.game.menu.rect()))
+                    rects = self.game.menu.layout()
+                    for rect in rects:
+                        self.assertTrue(self.game.menu.rect().contains(rect))
+                    for a, b in zip(rects, rects[1:]):
+                        self.assertLessEqual(a.bottom, b.top)
+
+    def test_text_fits_its_menu(self):
+        from slingshot.display import px
+        for menu in self.menus:
+            for line in menu.body:
+                if isinstance(line, str):
+                    self.assertLessEqual(self.Settings.font.size(line)[0], px(menu.width - 2 * menu.PADDING), line)
+            for row in menu.rows:
+                self.assertLessEqual(self.Settings.hint_font.size(row.hint)[0], px(menu.width - 2 * menu.PADDING), row.hint)
+
+    def test_title_starts_a_game(self):
+        self.assertIs(self.game.menu, self.game.title_menu)
+        self.game.max_planets = 7
+        self.keys(ENTER)
+        self.assertIsNone(self.game.menu)
+        self.assertTrue(self.game.started)
+        self.assertEqual(self.Settings.MAX_PLANETS, 7)
+
+    def test_escape_on_title_does_nothing(self):
+        self.keys(ESCAPE)
+        self.assertIs(self.game.menu, self.game.title_menu)
+
+    def test_escape_pauses_and_resumes(self):
+        self.start()
+        self.keys(ESCAPE)
+        self.assertIs(self.game.menu, self.game.pause_menu)
+        self.keys(ESCAPE)
+        self.assertIsNone(self.game.menu)
+
+    def test_pause_freezes_the_shot(self):
+        self.start()
+        self.set_planets()
+        self.game.player = 1
+        self.game.fire()
+        self.step(3)
+        self.game.escape()
+        pos = self.game.missile.pos
+        self.step(10)
+        self.assertEqual(self.game.missile.pos, pos)
+        self.game.escape()
+        self.step()
+        self.assertNotEqual(self.game.missile.pos, pos)
+
+    def test_back_returns_to_where_the_menu_was_opened(self):
+        for source in (self.game.title_menu, self.game.pause_menu):
+            for item, target in (("Settings", self.game.settings_menu), ("How to play", self.game.help_menu),
+                                 ("About", self.game.about_menu)):
+                for leave in (lambda: self.keys(ESCAPE), lambda: self.click("Back")):
+                    with self.subTest(source=source.title, item=item):
+                        self.game.menu = source
+                        self.choose(source, item)
+                        self.assertIs(self.game.menu, target)
+                        leave()
+                        self.assertIs(self.game.menu, source)
+                        self.assertEqual(source.rows[source.focus].label, item)
+
+    def test_quit(self):
+        for menu in (self.game.title_menu, self.game.pause_menu):
+            self.game.q = False
+            self.choose(menu, "Quit")
+            self.assertTrue(self.game.q)
+
+    def test_focus_skips_headings_and_disabled_rows_and_wraps(self):
+        menu = self.game.settings_menu
+        self.game.menu = None
+        self.game.open(menu)
+        enabled = [i for i, row in enumerate(menu.rows) if row.enabled()]
+        self.assertEqual(menu.focus, enabled[0])
+        self.keys(UP)
+        self.assertEqual(menu.focus, enabled[-1])
+        self.keys(DOWN)
+        for i in enabled[1:]:
+            self.keys(DOWN)
+            self.assertEqual(menu.focus, i)
+
+    def test_stepper_changes_and_clamps(self):
+        for label, attr, low, high in (("AI opponent", "ai_player", 0, 3), ("Rounds", "max_rounds", 0, 100),
+                                       ("Max Planets", "max_planets", 0, 8),
+                                       ("Max Black Holes", "max_blackholes", 0, 3), ("Shot timeout", "timeout", 500, 2000)):
+            with self.subTest(label=label):
+                self.game.menu = self.game.settings_menu
+                self.focus(label)
+                self.keys(*[RIGHT] * 101)
+                self.assertEqual(getattr(self.game, attr), high)
+                self.keys(*[LEFT] * 101)
+                self.assertEqual(getattr(self.game, attr), low)
+
+    def test_stepper_arrows_are_clickable(self):
+        self.game.menu = self.game.settings_menu
+        rect = self.rect("Max Planets")
+        row = self.focus("Max Planets")
+        less, more = row.arrows(rect)
+        self.mouse(pygame.MOUSEBUTTONDOWN, more.center)
+        self.assertEqual(self.game.max_planets, 5)
+        self.mouse(pygame.MOUSEBUTTONDOWN, less.center)
+        self.mouse(pygame.MOUSEBUTTONDOWN, less.center)
+        self.assertEqual(self.game.max_planets, 3)
+        self.mouse(pygame.MOUSEBUTTONDOWN, (rect.left + 20, rect.centery))
+        self.assertEqual(self.game.max_planets, 3)
+
+    def test_infinite_rounds_are_named(self):
+        self.game.menu = self.game.settings_menu
+        self.assertEqual(self.focus("Rounds").text(), "Unlimited")
+        self.keys(RIGHT)
+        self.assertEqual(self.focus("Rounds").text(), "1")
+
+    def test_ai_levels_are_named(self):
+        self.game.menu = self.game.settings_menu
+        row, names = self.focus("AI opponent"), []
+        for _ in range(4):
+            names.append(row.text())
+            self.keys(RIGHT)
+        self.assertEqual(names, ["Off", "Easy", "Medium", "Hard"])
+
+    def test_toggles(self):
+        for label, owner, attr in (("Fixed power", self.game, "fixed_power"),
+                                   ("Bouncing walls", self.game, "bounce"),
+                                   ("Fullscreen", self.game, "fullscreen"),
+                                   ("Particles", self.Settings, "PARTICLES")):
+            with self.subTest(label=label):
+                self.game.menu = self.game.settings_menu
+                self.focus(label)
+                before = getattr(owner, attr)
+                for key in (ENTER, SPACE):
+                    self.keys(key)
+                    before = not before
+                    self.assertEqual(getattr(owner, attr), before)
+                self.keys(RIGHT)
+                self.assertTrue(getattr(owner, attr))
+                self.keys(LEFT)
+                self.assertFalse(getattr(owner, attr))
+                self.click(label)
+                self.assertTrue(getattr(owner, attr))
+                self.assertIs(self.game.menu, self.game.settings_menu)
+
+    def test_fullscreen_applies_immediately(self):
+        with mock.patch("pygame.display.set_mode", wraps=pygame.display.set_mode) as set_mode:
+            self.choose(self.game.settings_menu, "Fullscreen")
+            self.assertFalse(set_mode.call_args.args[1] & pygame.FULLSCREEN)
+            self.choose(self.game.settings_menu, "Fullscreen")
+            self.assertTrue(set_mode.call_args.args[1] & pygame.FULLSCREEN)
+
+    def test_settings_without_effect_are_disabled(self):
+        self.assertTrue(self.row("Fixed power").enabled())
+        self.game.random = True
+        for label in ("Fixed power", "Bouncing walls"):
+            self.assertFalse(self.row(label).enabled())
+        self.game.max_blackholes = 1
+        self.assertTrue(self.row("Max Planets").enabled())
+
+    def test_disabled_rows_ignore_the_mouse(self):
+        self.game.random = True
+        self.game.menu = self.game.settings_menu
+        focus = self.game.menu.focus
+        self.click("Fixed power")
+        self.assertFalse(self.game.fixed_power)
+        self.assertEqual(self.game.menu.focus, focus)
+
+    def test_hover_moves_focus(self):
+        self.mouse(pygame.MOUSEMOTION, self.rect("Settings").center)
+        menu = self.game.menu
+        self.assertEqual(menu.rows[menu.focus].label, "Settings")
+        self.mouse(pygame.MOUSEMOTION, (1, 1))
+        self.assertEqual(menu.rows[menu.focus].label, "Settings")
+
+    def test_mouse_works_in_scaled_and_letterboxed_windows(self):
+        self.game = self.new_game((1920, 1080))
+        for size in ((1000, 700), (600, 700)):
+            with self.subTest(size=size):
+                pygame.display.set_mode(size, pygame.RESIZABLE)
+                self.game.menu = self.game.title_menu
+                self.click("Settings")
+                self.assertIs(self.game.menu, self.game.settings_menu)
+
+    def test_other_buttons_and_clicks_in_play_do_nothing(self):
+        pos = self.rect("Settings").center
+        self.press(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=3))
+        self.assertIs(self.game.menu, self.game.title_menu)
+        self.start()
+        self.mouse(pygame.MOUSEBUTTONDOWN, pos)
+        self.mouse(pygame.MOUSEMOTION, pos)
+        self.assertIsNone(self.game.menu)
+
+    def test_cursor_is_only_visible_in_menus(self):
+        with mock.patch("pygame.mouse.set_visible") as visible:
+            self.game.draw()
+            visible.assert_called_with(True)
+            self.start()
+            visible.assert_called_with(False)
+
+    def test_held_confirm_key_does_not_fire(self):
+        self.press(keydown(ENTER), keydown(ENTER), release=False)
+        self.assertIsNone(self.game.menu)
+        self.assertFalse(self.game.firing)
+        self.press(pygame.event.Event(pygame.KEYUP, key=ENTER))
+        self.keys(ENTER)
+        self.assertTrue(self.game.firing)
+
+    def test_new_game_asks_while_playing(self):
+        self.start()
+        self.game.players[1].add_score(100)
+        self.game.escape()
+        self.choose(self.game.pause_menu, "New game")
+        self.assertIs(self.game.menu, self.game.confirm_menu)
+        self.click("Cancel")
+        self.assertIs(self.game.menu, self.game.pause_menu)
+        self.assertEqual(self.game.players[1].score, 100)
+        self.choose(self.game.pause_menu, "New game")
+        self.click("Start new game")
+        self.assertIsNone(self.game.menu)
+        self.assertEqual(self.game.players[1].score, 0)
+
+    def test_confirmation_mentions_changed_settings(self):
+        self.start()
+        for changed in (False, True):
+            self.game.bounce = changed
+            self.choose(self.game.pause_menu, "New game")
+            self.assertEqual("settings" in " ".join(self.game.confirm_menu.body), changed)
+
+    def test_changed_settings_can_be_applied(self):
+        label = "Start game with these settings"
+        self.assertFalse(self.row(label).enabled())
+        changes = {"max_planets": 7, "max_blackholes": 2, "timeout": 1000, "max_rounds": 5, "ai_player": 1,
+                   "bounce": True, "fixed_power": True, "random": True}
+        for attr, value in changes.items():
+            with self.subTest(setting=attr):
+                original = getattr(self.game, attr)
+                setattr(self.game, attr, value)
+                self.assertTrue(self.row(label).enabled())
+                setattr(self.game, attr, original)
+        self.game.max_planets = 8
+        self.choose(self.game.settings_menu, label)
+        self.assertIsNone(self.game.menu)
+        self.assertEqual(self.Settings.MAX_PLANETS, 8)
+
+    def test_game_status_is_hidden_behind_menus(self):
+        self.start()
+        with mock.patch.object(self.game, "draw_status") as status:
+            self.game.draw()
+            status.assert_called_once_with()
+            self.game.escape()
+            self.game.draw()
+            status.assert_called_once_with()
+
+    def test_only_menus_with_hints_reserve_space_for_them(self):
+        for menu in self.menus:
+            gap = menu.rect().bottom - menu.layout()[-1].bottom
+            self.assertEqual(gap > menu.PADDING, any(row.hint for row in menu.rows), menu.title)
+
+    def test_about_shows_the_license(self):
+        text = " ".join(self.game.about_menu.body)
+        for part in ("Jonathan Musther", "Bart Mak", "Marcus Dreier", "Ryan Kavanagh", "GNU General Public License",
+                     "WITHOUT ANY WARRANTY"):
+            self.assertIn(part, text)
+
+    def row(self, label, menu=None):
+        menu = menu or self.game.settings_menu
+        return menu.rows[self.labels(menu).index(label)]
+
+    def focus(self, label):
+        menu = self.game.menu
+        menu.focus = self.labels(menu).index(label)
+        return menu.rows[menu.focus]
+
+
+if __name__ == "__main__":
+    unittest.main()

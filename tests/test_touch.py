@@ -1,0 +1,190 @@
+import math
+import unittest
+from unittest import mock
+
+from support import GameTestCase, keydown
+
+import pygame
+
+
+class TouchTest(GameTestCase):
+    DESKTOP = (960, 540)
+
+    def setUp(self):
+        super().setUp()
+        self.Settings.TOUCH = True
+        self.game = self.new_game(self.DESKTOP)
+        self.start()
+        self.set_planets()
+        self.place_ship(1, 300)
+        self.place_ship(2, 300)
+        self.game.player = 1
+        self.ship = self.game.players[1]
+
+    def names(self):
+        return {button.name for button in self.game.controls.available()}
+
+    def finger(self, kind, name=None, pos=(400, 300), finger=1):
+        """Send a finger event at a button, or at a position in units."""
+        if name:
+            pos = self.game.controls.button(name).rect.center
+        x, y = (n / size for n, size in zip(self.to_window(pos), pygame.display.get_surface().get_size()))
+        self.game.handle_event(pygame.event.Event(kind, finger_id=finger, x=x, y=y))
+
+    def down(self, name, finger=1):
+        self.finger(pygame.FINGERDOWN, name, finger=finger)
+
+    def up(self, finger=1):
+        self.finger(pygame.FINGERUP, finger=finger)
+
+    def tap(self, name):
+        self.down(name)
+        self.up()
+
+    def aim(self):
+        return self.ship.get_angle(), self.ship.get_power()
+
+    def test_taps_match_the_arrow_keys(self):
+        for name, key in (("left", pygame.K_LEFT), ("right", pygame.K_RIGHT),
+                          ("less", pygame.K_DOWN), ("more", pygame.K_UP)):
+            with self.subTest(button=name):
+                self.ship.init()
+                self.game.handle_event(keydown(key))
+                self.game.handle_event(pygame.event.Event(pygame.KEYUP, key=key))
+                expected = self.aim()
+                self.ship.init()
+                self.assertNotEqual(self.aim(), expected)
+                self.tap(name)
+                self.step(30)
+                self.assertEqual(self.aim(), expected)
+
+    def test_holding_repeats_the_same_step_like_a_key(self):
+        before = self.ship.get_angle()
+        self.down("right")
+        delay = math.ceil(self.Settings.KEY_DELAY * self.Settings.FPS / 1000)
+        self.step(delay - 1)
+        self.assertEqual(self.ship.get_angle(), before + 2)
+        for n in range(2, 12):
+            self.step()
+            self.assertEqual(self.ship.get_angle(), before + 2 * n)
+        self.up()
+        self.step(20)
+        self.assertEqual(self.ship.get_angle(), before + 22)
+
+    def test_power_stops_at_the_limits(self):
+        for name, limit in (("more", self.Settings.MAXPOWER), ("less", 0)):
+            with self.subTest(button=name):
+                self.down(name)
+                self.step(90)
+                self.up()
+                self.assertEqual(self.ship.get_power(), limit)
+                self.tap(name)
+                self.assertEqual(self.ship.get_power(), limit)
+
+    def test_two_fingers_at_once(self):
+        self.down("right", finger=1)
+        self.down("more", finger=2)
+        self.step(15)
+        self.up(finger=1)
+        angle, power = self.ship.get_angle(), self.ship.get_power()
+        self.assertGreater(angle, 92)
+        self.assertGreater(power, 110)
+        self.step(5)
+        self.assertEqual(self.ship.get_angle(), angle)
+        self.assertGreater(self.ship.get_power(), power)
+
+    def test_fire(self):
+        self.tap("fire")
+        self.assertTrue(self.game.firing)
+        self.assertEqual(self.ship.attempts, 1)
+
+    def test_taps_elsewhere_do_nothing(self):
+        before = self.ship.get_angle(), self.ship.get_power()
+        self.finger(pygame.FINGERDOWN, pos=(400, 300))
+        self.step(20)
+        self.assertFalse(self.game.firing)
+        self.assertEqual((self.ship.get_angle(), self.ship.get_power()), before)
+
+    def test_pause_stops_held_buttons(self):
+        self.down("right", finger=1)
+        self.down("pause", finger=2)
+        self.assertIs(self.game.menu, self.game.pause_menu)
+        before = self.ship.get_angle()
+        self.game.escape()
+        self.step(30)
+        self.assertEqual(self.ship.get_angle(), before)
+
+    def test_held_buttons_do_not_carry_over_to_the_next_turn(self):
+        self.down("right", finger=1)
+        self.down("fire", finger=2)
+        self.step(2)
+        self.game.end_shot()
+        self.game.firing = 0
+        before = self.game.players[2].get_angle()
+        self.step(30)
+        self.assertEqual(self.game.players[2].get_angle(), before)
+
+    def test_only_useful_buttons_are_shown(self):
+        aim = {"left", "right", "less", "more"}
+        self.assertEqual(self.names(), aim | {"fire", "pause"})
+        self.Settings.FIXED_POWER = True
+        self.assertEqual(self.names(), {"left", "right", "fire", "pause"})
+        self.Settings.FIXED_POWER = False
+        self.Settings.AI_PLAYER, self.game.player = 1, 2
+        self.assertEqual(self.names(), {"pause"})
+        self.Settings.AI_PLAYER, self.game.player = 0, 1
+        self.game.fire()
+        self.assertEqual(self.names(), {"pause"})
+        self.game.firing, self.game.round_over = 0, True
+        self.assertEqual(self.names(), {"fire", "pause"})
+
+    def test_a_mouse_works_too(self):
+        def click(kind, name, **extra):
+            pos = self.to_window(self.game.controls.button(name).rect.center)
+            self.game.handle_event(pygame.event.Event(kind, pos=pos, button=1, **extra))
+        click(pygame.MOUSEBUTTONDOWN, "more")
+        click(pygame.MOUSEBUTTONUP, "more")
+        self.step(30)
+        self.assertEqual(self.ship.get_power(), 110)
+        # The mouse event that accompanies a touch must not count twice.
+        click(pygame.MOUSEBUTTONDOWN, "more", touch=True)
+        self.assertEqual(self.ship.get_power(), 110)
+
+    def test_buttons_fit_and_stay_clear_of_each_other(self):
+        for size in ((800, 600), (960, 540), (1170, 540)):
+            with self.subTest(size=size):
+                self.game = self.new_game(size)
+                field = pygame.Rect(0, 0, self.Settings.WIDTH, self.Settings.HEIGHT)
+                rects = [button.rect for button in self.game.controls.buttons]
+                for i, rect in enumerate(rects):
+                    self.assertTrue(field.contains(rect))
+                    self.assertGreaterEqual(min(rect.size), 60)
+                    self.assertEqual(rect.collidelist(rects[i + 1:]), -1)
+
+    def test_buttons_are_drawn_only_with_touch(self):
+        with mock.patch.object(self.game.controls, "draw") as draw:
+            self.game.draw()
+            draw.assert_called_once()
+            self.Settings.TOUCH = False
+            self.game.draw()
+            draw.assert_called_once()
+
+    def test_no_touch_controls_on_the_desktop(self):
+        self.Settings.TOUCH = False
+        self.down("fire")
+        self.assertFalse(self.game.firing)
+
+    def test_menus_suit_a_phone(self):
+        self.assertNotIn("Esc", str(self.game.help_menu.body))
+        self.assertIn("Tap", str(self.game.help_menu.body))
+
+    def test_prompt_after_round(self):
+        font = mock.Mock(wraps=self.Settings.font)
+        with mock.patch.object(self.Settings, "font", font):
+            self.fire_at_opponent()
+        texts = " ".join(c.args[0] for c in font.render.call_args_list)
+        self.assertIn("Tap Fire for a new round", texts)
+
+
+if __name__ == "__main__":
+    unittest.main()

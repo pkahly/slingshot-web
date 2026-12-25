@@ -1,0 +1,10 @@
+<!-- Fill the screen without scrollbars, and keep the browser from scrolling or zooming on touch. -->
+<style>
+    html, body { position: fixed; inset: 0; overflow: hidden; background: black !important; }
+    canvas { touch-action: none; user-select: none; -webkit-user-select: none; }
+</style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Slingshot">
+<meta name="theme-color" content="#000000">
+<script src="fullscreen.js"></script>

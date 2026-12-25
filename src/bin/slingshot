@@ -1,0 +1,623 @@
+#!/usr/bin/env python3
+#    This file is part of Slingshot.
+#
+# Slingshot is a two-dimensional strategy game where two players attempt to shoot one
+# another through a section of space populated by planets.  The main feature of the
+# game is that the shots, once fired, are affected by the gravity of the planets.
+
+# Slingshot is Copyright 2007 Jonathan Musther and Bart Mak. It is released under the
+# terms of the GNU General Public License version 2, or later if applicable.
+
+# Slingshot is free software; you can redistribute it and/or modify it under the terms
+# of the GNU General Public License as published by the Free Software Foundation; either
+# version 2 of the License, or any later version.
+
+# Slingshot is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+# without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+
+# You should have received a copy of the GNU General Public License along with Slingshot;
+# if not, write to
+# the Free Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA
+
+# Copyright (C) 2009 Marcus Dreier <m-rei@gmx.net>
+# Copyright (C) 2010 Ryan Kavanagh <ryanakca@kubuntu.org>
+
+import os
+import sys
+from random import choice, randint
+
+import pygame
+from pygame.locals import *
+
+from slingshot.ai import LEVELS, AIPlayer
+from slingshot.display import Camera, configure, cover, draw_sprites, present, px, rounded, scaled, shrink, window_to_units
+from slingshot.general import get_data_path, load_image
+from slingshot.menu import (ABOUT, HELP, PANEL, PANEL_BORDER, TOUCH_HELP, Button, Choice, Heading, Menu, Stepper, TitleMenu,
+                            Toggle)
+from slingshot.particle import Missile, Particle
+from slingshot.planet import Blackhole, Planet
+from slingshot.player import Dummy, Player
+from slingshot.settings import Settings
+from slingshot.touch import TouchControls
+
+SETTINGS_DIR = os.path.expanduser("~/.slingshot")
+
+# (name in the settings file, Game attribute, Settings attribute)
+# Changes to the Game attribute take effect when a new game starts.
+GAME_SETTINGS = (
+    ("AI_Player", "ai_player", "AI_PLAYER"),
+    ("Bounce", "bounce", "BOUNCE"),
+    ("Fixed_Power", "fixed_power", "FIXED_POWER"),
+    ("Random", "random", "RANDOM"),
+    ("Max_Planets", "max_planets", "MAX_PLANETS"),
+    ("Max_Blackholes", "max_blackholes", "MAX_BLACKHOLES"),
+    ("Timeout", "timeout", "MAX_FLIGHT"),
+    ("Rounds", "max_rounds", "MAX_ROUNDS"),
+)
+
+WHITE = (255, 255, 255)
+
+
+class Game:
+
+    def __init__(self):
+        pygame.display.init()
+        pygame.font.init()
+
+        self.load_settings()
+
+        self.desktop = pygame.display.get_desktop_sizes()[0]
+        self.screen = pygame.Surface(configure(self.desktop))
+
+        font_path = get_data_path("FreeSansBold.ttf")
+        Settings.font = pygame.font.Font(font_path, px(14))
+        Settings.menu_font = pygame.font.Font(font_path, px(17))
+        Settings.heading_font = pygame.font.Font(font_path, px(26))
+        Settings.title_font = pygame.font.Font(font_path, px(72))
+        Settings.hint_font = pygame.font.Font(font_path, px(12))
+        Settings.round_font = pygame.font.Font(font_path, px(100))
+
+        self.clock = pygame.time.Clock()
+
+        self.set_fullscreen(self.fullscreen)
+        pygame.display.set_icon(load_image("icon64x64.png", (0, 0, 0))[0])
+        pygame.display.set_caption('Slingshot')
+
+        Settings.particle_image10 = scaled(load_image("explosion-10.png", (0, 0, 0))[0])
+        Settings.particle_image5 = scaled(load_image("explosion-5.png", (0, 0, 0))[0])
+
+        # The paths of all shots as shown, and the latest one of each player at full brightness
+        self.trails = pygame.Surface(self.screen.get_size()).convert()
+        self.trails.set_colorkey((0, 0, 0))
+        self.latest_trails = {1: self.trails.copy(), 2: self.trails.copy()}
+
+        self.dim_screen = self.create_dim_surface(self.screen.get_size())
+
+        self.background = cover(load_image("backdrop.png")[0], self.screen.get_size()).convert()
+
+        self.players = (Dummy(), Player(1), Player(2))
+        self.ai = AIPlayer(self.players)
+        self.missile = Missile()
+        self.camera = Camera()
+        self.controls = TouchControls(self)
+
+        self.create_menus()
+
+        self.q = False
+        self.started = False
+        self.held_keys = set()
+        pygame.key.set_repeat(Settings.KEY_DELAY, Settings.KEY_REPEAT)
+
+        self.game_init()
+
+    def create_dim_surface(self, size):
+        dim = pygame.Surface(size)
+        dim.set_alpha(175)
+        return dim.convert_alpha()
+
+    def create_menus(self):
+        def opens(menu):
+            return lambda: self.open(menu)
+
+        def not_random():
+            return not self.random
+
+        back = Button("Back", self.back)
+        self.help_menu = Menu("How to play", [back], TOUCH_HELP if Settings.TOUCH else HELP, width=560)
+        self.about_menu = Menu("Slingshot " + Settings.VERSION, [back], ABOUT, width=600)
+        self.settings_menu = Menu("Settings", [
+            Heading("Match"),
+            Choice("AI opponent", self, "ai_player", LEVELS, hint="The computer controls the ship on the right"),
+            Stepper("Rounds", self, "max_rounds", 0, 100, zero="Unlimited", hint="Rounds until a winner is declared"),
+            Stepper("Max Planets", self, "max_planets", 0, 8, zero="Off",
+                    hint="Each round has either planets or black holes"),
+            Stepper("Max Black Holes", self, "max_blackholes", 0, 3, zero="Off",
+                    hint="Invisible, with massive gravity"),
+            Stepper("Shot timeout", self, "timeout", 500, 2000, 250, hint="How long a missile can fly"),
+            Heading("Style"),
+            Toggle("Surprise me", self, "random", hint="Pick a random mix of the styles below every round"),
+            Toggle("Fixed power", self, "fixed_power", enabled=not_random, hint="Every shot has the same power"),
+            Toggle("Bouncing walls", self, "bounce", enabled=not_random,
+                   hint="Missiles bounce off the edges of the screen"),
+            Heading("Display"),
+            *([] if Settings.WEB else [
+                Toggle("Fullscreen", self, "fullscreen", self.set_fullscreen, hint="Applies immediately")]),
+            Toggle("Particles", Settings, "PARTICLES", hint="Debris from explosions. Applies immediately"),
+            Button("Start game with these settings", self.ask_new_game, enabled=self.settings_changed,
+                   hint="Match and style changes apply to the next game"),
+            back,
+        ], width=460)
+        self.confirm_menu = Menu("Start a new game?", [
+            Button("Start new game", self.start_game),
+            Button("Cancel", self.back),
+        ])
+        common = [
+            Button("Settings", opens(self.settings_menu)),
+            Button("How to play", opens(self.help_menu)),
+            Button("About", opens(self.about_menu)),
+        ]
+        if not Settings.WEB:
+            common.append(Button("Quit", self.quit))
+        self.pause_menu = Menu("Paused", [Button("Resume", self.back), Button("New game", self.ask_new_game), *common])
+        self.title_menu = TitleMenu("Slingshot", [Button("Play", self.start_game), *common])
+        self.menu = self.title_menu
+
+    def open(self, menu):
+        """Show a menu on top of the current one, if any."""
+        self.controls.release_all()
+        menu.parent = self.menu
+        menu.reset()
+        self.menu = menu
+
+    def back(self):
+        if self.menu is not self.title_menu:
+            self.menu = self.menu.parent
+
+    def escape(self):
+        if self.menu is None:
+            self.open(self.pause_menu)
+        else:
+            self.back()
+
+    def quit(self):
+        self.q = True
+
+    def ask_new_game(self):
+        if not self.started:
+            self.start_game()
+            return
+        self.confirm_menu.body = ["This resets the scores", ""]
+        if self.settings_changed():
+            self.confirm_menu.body.insert(1, "and applies your new settings.")
+        else:
+            self.confirm_menu.body[0] += "."
+        self.open(self.confirm_menu)
+
+    def start_game(self):
+        self.menu = None
+        self.save_settings()
+        self.game_init()
+
+    def game_init(self):
+        self.new_game()
+        self.round_init()
+        self.bounce_count = 255
+        self.bounce_count_inc = 7
+
+    def settings_changed(self):
+        return any(getattr(Settings, active) != getattr(self, pending) for _, pending, active in GAME_SETTINGS)
+
+    def new_game(self):
+        for _, pending, active in GAME_SETTINGS:
+            setattr(Settings, active, getattr(self, pending))
+
+        self.player = randint(1, 2)
+        self.round = 0
+        self.players[1].reset_score()
+        self.players[2].reset_score()
+        self.game_over = False
+
+    def round_init(self):
+        if self.game_over:
+            self.new_game()
+
+        if Settings.RANDOM:
+            Settings.BOUNCE = choice((True, False))
+            Settings.FIXED_POWER = choice((True, False))
+
+        self.round_over = False
+
+        self.players[1].init()
+        self.players[2].init()
+        self.ai.reset()
+
+        self.missile.flight = 0
+        self.camera.reset()
+
+        self.firing = 0
+        self.particlesystem = pygame.sprite.RenderPlain()
+
+        self.planetsprites = self.create_planets()
+
+        for trail in (self.trails, *self.latest_trails.values()):
+            trail.fill((0, 0, 0))
+
+        self.round += 1
+
+        if self.players[1].score < self.players[2].score:
+            self.player = 1
+        elif self.players[2].score < self.players[1].score:
+            self.player = 2
+
+        self.show_round = 100
+
+    def create_particlesystem(self, pos, n, size):
+        if Settings.PARTICLES:
+            if Settings.BOUNCE:
+                n //= 2
+            for i in range(n):
+                self.particlesystem.add(Particle(pos, size))
+
+    def create_planets(self):
+        """Fill the level with either planets or black holes, whichever are switched on."""
+        result = pygame.sprite.RenderPlain()
+        kinds = [kind for kind in ((Planet, 2, Settings.MAX_PLANETS), (Blackhole, 1, Settings.MAX_BLACKHOLES))
+                 if kind[2] > 0]
+        if kinds:
+            body, low, high = choice(kinds)
+            for i in range(randint(min(low, high), high)):
+                result.add(body(result))
+        return result
+
+    def change_angle(self, a):
+        self.players[self.player].change_angle(a)
+
+    def change_power(self, p):
+        self.players[self.player].change_power(p)
+
+    def ai_turn(self):
+        return Settings.AI_PLAYER and self.player == 2 and not self.round_over
+
+    def fade_trail(self, player):
+        """Fade the latest path of a player."""
+        trail = self.latest_trails[player].copy()
+        trail.fill((125, 125, 125), special_flags=BLEND_RGB_MULT)
+        self.trails.blit(trail, (0, 0))
+
+    def fire(self):
+        if self.round_over:
+            self.round_init()
+        elif not self.firing:
+            self.fade_trail(self.player)
+            latest = self.latest_trails[self.player]
+            latest.fill((0, 0, 0))
+            self.missile.launch(self.players[self.player], (self.trails, latest))
+            self.players[self.player].attempts += 1
+            self.last = self.player
+            self.player = 0
+            self.firing = 1
+
+    def draw_banner(self, text, zoom):
+        """Draw one frame of a large text that grows and fades out."""
+        txt = Settings.round_font.render(text, 1, WHITE)
+        banner = pygame.Surface(txt.get_size()).convert_alpha()
+        banner.blit(txt, (0, 0))
+        banner = banner.convert()
+        banner.set_alpha(2 * self.show_round - 60)
+        banner.set_colorkey((0, 0, 0))
+        banner = banner.convert_alpha()
+
+        w, h = banner.get_size()
+        s = (100 - self.show_round) * h / zoom
+        banner = pygame.transform.scale(banner, (int(w // h * s), int(s)))
+        self.screen.blit(banner, banner.get_rect(center=self.screen.get_rect().center))
+        self.show_round /= 1.04
+
+    def draw(self):
+        self.screen.blit(self.background, (0, 0))
+
+        if Settings.BOUNCE:
+            pygame.draw.rect(self.screen, (self.bounce_count, 0, 0), self.screen.get_rect(), px(1))
+
+        zoom = self.camera.zoom
+        draw_sprites(self.screen, self.planetsprites, zoom)
+        trails = shrink(self.trails, zoom)
+        field_rect = trails.get_rect(center=self.screen.get_rect().center)
+        self.screen.blit(trails, field_rect, special_flags=BLEND_RGB_MAX)
+        if zoom > 1:
+            pygame.draw.rect(self.screen, (150, 150, 150), field_rect, px(1))
+        draw_sprites(self.screen, self.players[1:], zoom)
+        if Settings.PARTICLES:
+            draw_sprites(self.screen, self.particlesystem, zoom)
+        if self.firing:
+            draw_sprites(self.screen, [self.missile], zoom)
+
+        if self.menu is None:
+            self.draw_status()
+        else:
+            self.screen.blit(self.dim_screen, (0, 0))
+            self.menu.draw(self.screen)
+
+        pygame.mouse.set_visible(self.menu is not None)
+        present(self.screen, pygame.display.get_surface())
+        pygame.display.flip()
+
+    def draw_status(self):
+        """Draw scores, aim and messages."""
+        self.players[1].draw_status(self.screen)
+        self.players[2].draw_status(self.screen)
+
+        if not self.round_over:
+            self.players[self.player].draw_info(self.screen)
+            self.players[self.player].draw_line(self.screen, self.camera.zoom)
+        elif self.game_over and self.show_round > 30:
+            self.draw_banner("Game Over", 15)
+        else:
+            rect = self.end_round_msg.get_rect(center=self.screen.get_rect().center)
+            self.screen.blit(self.end_round_msg, rect)
+
+        if self.firing:
+            self.missile.draw_status(self.screen)
+        elif self.started:
+            text = "Round %d" % self.round
+            if Settings.MAX_ROUNDS > 0:
+                text += " of %d" % Settings.MAX_ROUNDS
+            txt = Settings.font.render(text, 1, WHITE)
+            self.screen.blit(txt, txt.get_rect(midbottom=px(Settings.WIDTH / 2, Settings.HEIGHT - 6)))
+
+        if self.started and not self.game_over and self.show_round > 30:
+            self.draw_banner("Round %d" % self.round, 25)
+
+        if Settings.TOUCH:
+            self.controls.draw(self.screen)
+
+    def update_particles(self):
+        if Settings.PARTICLES:
+            for p in self.particlesystem:
+                if p.update(self.planetsprites) == 0 or p.flight < 0:
+                    if p.flight >= 0 and p.in_range() and p.get_size() == 10:
+                        self.create_particlesystem(p.get_impact_pos(), Settings.n_PARTICLES_5, 5)
+                    self.particlesystem.remove(p)
+
+    def end_shot(self):
+        self.player = 3 - self.last
+        self.firing = 0
+        # The path of a hit stays bright, as nobody has the next turn.
+        if not any(p.shot for p in self.players[1:]):
+            self.fade_trail(self.last)
+            self.trails.blit(self.latest_trails[self.player], (0, 0))
+
+    def update(self):
+        if self.menu is not None:
+            return
+        self.started = True
+        self.controls.update()
+
+        self.update_particles()
+        if self.firing:
+            self.firing = self.missile.update(self.planetsprites, self.players)
+            if self.missile.flight < 0 and not self.missile.visible():
+                self.firing = 0
+            if self.firing <= 0:
+                # Collision between missile and planet (0) or
+                # a black hole (-1).
+                #
+                # Don't create any particles when we hit a black
+                # hole, the missile got sucked up.
+                if self.firing == 0 and self.missile.visible():
+                    self.create_particlesystem(self.missile.get_impact_pos(), Settings.n_PARTICLES_10, 10)
+                self.end_shot()
+        self.camera.follow(self.missile.get_pos() if self.firing else None)
+
+        for player in self.players[1:]:
+            if player.shot:
+                player.update_explosion()
+                if not self.round_over:
+                    self.end_round(player)
+
+        if self.ai_turn() and self.ai.update(self.planetsprites):
+            self.fire()
+
+        self.bounce_count += self.bounce_count_inc
+        if self.bounce_count > 255 or self.bounce_count < 125:
+            self.bounce_count_inc *= -1
+            self.bounce_count += 2 * self.bounce_count_inc
+
+    def end_round(self, victim):
+        self.round_over = True
+
+        killed_self = self.last == victim.player
+        rows = []
+        if killed_self:
+            message = "Player %d killed self" % victim.player
+            score_message = "%d deducted from score" % Settings.SELFHIT
+            victim.add_score(-Settings.SELFHIT)
+            rows.append(("Hit self:", Settings.SELFHIT))
+        else:
+            shooter = self.players[self.last]
+            message = "Player %d killed player %d" % (shooter.player, victim.player)
+            bonus = {1: Settings.QUICKSCORE1, 2: Settings.QUICKSCORE2, 3: Settings.QUICKSCORE3}.get(shooter.attempts, 0)
+            score = bonus + Settings.HITSCORE
+            score_message = "%d added to score" % score
+            shooter.add_score(score)
+            rows += [("Hit opponent:", Settings.HITSCORE), ("Quickhit bonus:", bonus)]
+
+        if self.round == Settings.MAX_ROUNDS:
+            self.game_over = True
+            self.show_round = 100
+
+        self.end_round_msg = self.create_end_round_msg(message, rows, score_message)
+
+    def create_end_round_msg(self, message, rows, score_message):
+        top = 78 if self.game_over else 28
+        score_y = top + 32 + 20 * len(rows) + 20
+        prompt_y = score_y + (80 if self.game_over else 40)
+
+        result = rounded(px(450, prompt_y + 50), px(14), PANEL, PANEL_BORDER).copy()
+
+        def write(text, font=Settings.font, **position):
+            txt = font.render(text, 1, WHITE)
+            result.blit(txt, txt.get_rect(**{anchor: px(*pos) for anchor, pos in position.items()}))
+
+        if self.game_over:
+            write("Game over", Settings.menu_font, midtop=(224, 28))
+        write(message, midtop=(224, top))
+        for i, (label, value) in enumerate(rows):
+            y = top + 37 + 20 * i
+            write(label, topleft=(50, y))
+            write("%d" % value, topright=(399, y))
+        write(score_message, midtop=(224, score_y))
+
+        if self.game_over:
+            score1, score2 = self.players[1].score, self.players[2].score
+            if score1 == score2:
+                text = "The game has ended in a tie"
+            else:
+                text = "Player %d has won the game" % (1 if score1 > score2 else 2)
+            Settings.font.set_bold(True)
+            write(text, midtop=(224, score_y + 40))
+            Settings.font.set_bold(False)
+
+        prompt = "Tap Fire for a new %s" if Settings.TOUCH else "Press fire for a new %s or escape for the menu"
+        write(prompt % ("game" if self.game_over else "round"), midtop=(224, prompt_y))
+
+        return result
+
+    def handle_game_key(self, event):
+        if self.ai_turn():
+            return
+
+        if event.mod & KMOD_CTRL:
+            p, a = 1, 0.25
+        elif event.mod & KMOD_SHIFT:
+            p, a = 25, 5
+        elif event.mod & KMOD_ALT:
+            p, a = 0.2, 0.05
+        else:
+            p, a = Settings.POWER_STEP, Settings.ANGLE_STEP
+
+        if event.key in (K_RETURN, K_SPACE):
+            self.fire()
+        elif not self.round_over:
+            if event.key == K_UP:
+                self.change_power(p)
+            elif event.key == K_DOWN:
+                self.change_power(-p)
+            elif event.key == K_LEFT:
+                self.change_angle(-a)
+            elif event.key == K_RIGHT:
+                self.change_angle(a)
+
+    def handle_menu_key(self, event):
+        if event.key == K_UP:
+            self.menu.move(-1)
+        elif event.key == K_DOWN:
+            self.menu.move(1)
+        elif event.key == K_LEFT:
+            self.menu.adjust(-1)
+        elif event.key == K_RIGHT:
+            self.menu.adjust(1)
+        elif event.key in (K_RETURN, K_SPACE):
+            self.menu.activate()
+
+    def handle_key(self, event):
+        repeated = event.key in self.held_keys
+        self.held_keys.add(event.key)
+        if repeated and event.key not in (K_UP, K_DOWN, K_LEFT, K_RIGHT):
+            return
+        if event.key == K_ESCAPE:
+            self.escape()
+        elif self.menu is None:
+            self.handle_game_key(event)
+        else:
+            self.handle_menu_key(event)
+
+    def to_units(self, pos):
+        return window_to_units(pos, self.screen.get_size(), pygame.display.get_surface().get_size())
+
+    def handle_finger(self, event):
+        if event.type == FINGERUP:
+            self.controls.release(event.finger_id)
+        elif self.menu is None:
+            width, height = pygame.display.get_surface().get_size()
+            self.controls.press(event.finger_id, self.to_units((event.x * width, event.y * height)))
+
+    def handle_mouse(self, event):
+        if event.type == MOUSEBUTTONUP:
+            self.controls.release("mouse")
+            return
+        pos = self.to_units(event.pos)
+        if self.menu is None:
+            # Touches also arrive as finger events.
+            if (Settings.TOUCH and event.type == MOUSEBUTTONDOWN and event.button == BUTTON_LEFT
+                    and not getattr(event, "touch", False)):
+                self.controls.press("mouse", pos)
+        elif event.type == MOUSEMOTION:
+            self.menu.hover(pos)
+        elif event.button == BUTTON_LEFT:
+            self.menu.click(pos)
+
+    def handle_event(self, event):
+        if event.type == QUIT:
+            self.q = True
+        elif event.type == KEYDOWN:
+            self.handle_key(event)
+        elif event.type == KEYUP:
+            self.held_keys.discard(event.key)
+        elif event.type in (MOUSEMOTION, MOUSEBUTTONDOWN, MOUSEBUTTONUP):
+            self.handle_mouse(event)
+        elif Settings.TOUCH and event.type in (FINGERDOWN, FINGERUP):
+            self.handle_finger(event)
+
+    def run(self):
+        while not self.q:
+            self.clock.tick(Settings.FPS)
+
+            for event in pygame.event.get():
+                self.handle_event(event)
+            self.update()
+            self.draw()
+
+        self.save_settings()
+
+    def load_settings(self):
+        saved = {}
+        path = os.path.join(SETTINGS_DIR, "settings")
+        if os.path.exists(path):
+            with open(path) as f:
+                saved = dict(line.split(":") for line in f)
+
+        def value(key, default):
+            return type(default)(int(saved[key])) if key in saved else default
+
+        for key, pending, active in GAME_SETTINGS:
+            setattr(self, pending, value(key, getattr(Settings, active)))
+        self.fullscreen = value("Fullscreen", Settings.FULLSCREEN)
+        Settings.PARTICLES = value("Particles", Settings.PARTICLES)
+
+    def save_settings(self):
+        os.makedirs(SETTINGS_DIR, exist_ok=True)
+        with open(os.path.join(SETTINGS_DIR, "settings"), "w") as f:
+            for key, pending, _ in GAME_SETTINGS:
+                f.write("%s: %d\n" % (key, getattr(self, pending)))
+            f.write("Fullscreen: %d\n" % self.fullscreen)
+            f.write("Particles: %d\n" % Settings.PARTICLES)
+
+    def set_fullscreen(self, fullscreen):
+        self.fullscreen = fullscreen
+        if fullscreen:
+            pygame.display.set_mode(self.desktop, FULLSCREEN)
+        else:
+            width, height = self.screen.get_size()
+            pygame.display.set_mode((width * 3 // 4, height * 3 // 4), RESIZABLE)
+
+
+def main():
+    os.makedirs(SETTINGS_DIR, exist_ok=True)
+    sys.stdout = sys.stderr = open(os.path.join(SETTINGS_DIR, "logfile.txt"), "w")
+    Game().run()
+
+
+if __name__ == '__main__':
+    main()
