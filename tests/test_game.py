@@ -321,6 +321,16 @@ class GameTest(GameTestCase):
             self.game.draw()
         banner.assert_called_once_with("Round 1", 25)
 
+    def test_banner_disappears(self):
+        self.start()
+        with mock.patch.object(self.game.view, "draw_banner") as banner:
+            for show_round, game_over, shown in ((31, False, True), (30, False, False), (31, True, False)):
+                with self.subTest(show_round=show_round, game_over=game_over):
+                    banner.reset_mock()
+                    self.game.view.show_round, self.game.game_over = show_round, game_over
+                    self.game.draw()
+                    self.assertEqual(banner.called, shown)
+
     def test_prompt_after_round(self):
         for rounds, prompt in ((1, "new game"), (0, "new round")):
             with self.subTest(prompt=prompt):

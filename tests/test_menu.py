@@ -192,6 +192,18 @@ class MenuTest(GameTestCase):
             self.choose(self.game.menus.settings, "Fullscreen")
             self.assertTrue(set_mode.call_args.args[1] & pygame.FULLSCREEN)
 
+    def test_toggle_shows_its_state(self):
+        from slingshot.menu import ACCENT, TEXT, TRACK, Toggle
+        rect = pygame.Rect(100, 100, 300, 32)
+        toggle = Toggle("Label", self.game.preferences, "bounce")
+        for on, track, knob_x in ((True, ACCENT, 378), (False, TRACK, 360)):
+            with self.subTest(on=on):
+                self.game.preferences.bounce = on
+                target = pygame.Surface(self.DESKTOP)
+                toggle.draw(target, rect, False)
+                self.assertEqual(target.get_at((369, rect.centery))[:3], track)
+                self.assertEqual(target.get_at((knob_x, rect.centery))[:3], TEXT)
+
     def test_settings_without_effect_are_disabled(self):
         self.assertTrue(self.row("Fixed power").enabled())
         self.game.preferences.random = True

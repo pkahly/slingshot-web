@@ -161,6 +161,29 @@ class DisplayTest(GameTestCase):
         self.assertEqual(self.lit_rect(target), [target.get_rect()])
         self.assertEqual(pygame.mask.from_threshold(target, (255, 255, 255), (1, 1, 1)).count(), 800 * 600)
 
+    def test_text_is_drawn_where_it_belongs(self):
+        from slingshot.display import write
+        for anchor in ("topleft", "midtop", "center", "midright"):
+            with self.subTest(anchor=anchor):
+                target = pygame.Surface(self.DESKTOP)
+                write(target, "HHHH", self.Settings.heading_font, (255, 255, 255), **{anchor: (400, 300)})
+                letters = self.lit_rect(target)
+                self.assertEqual(len(letters), 4)
+                drawn = letters[0].unionall(letters)
+                expected = pygame.Rect((0, 0), self.Settings.heading_font.size("HHHH"))
+                setattr(expected, anchor, (400, 300))
+                self.assertTrue(expected.contains(drawn))
+                self.assertGreater(drawn.width, expected.width * 0.8)
+
+    def test_boxes_are_filled_and_have_a_border(self):
+        from slingshot.display import rounded
+        inside, border = (10, 20, 30, 255), (200, 100, 50, 255)
+        box = rounded((100, 60), 10, inside, border)
+        self.assertEqual(box.get_at((50, 30)), inside)
+        self.assertEqual(box.get_at((50, 0)), border)
+        self.assertEqual(box.get_at((0, 0)).a, 0)
+        self.assertEqual(rounded((100, 60), 10, inside).get_at((50, 0)), inside)
+
     def test_lines_get_thicker_with_the_screen(self):
         from slingshot.display import draw_line
         for desktop, width in (((800, 600), 1), ((2400, 1800), 3)):

@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 
 venv=build/venv
 app=build/web/slingshot
-[ -x $venv/bin/pygbag ] || { python3 -m venv $venv && $venv/bin/pip install -q pygbag==0.9.3; }
+[ -x $venv/bin/pygbag ] || { python3 -m venv --system-site-packages $venv && $venv/bin/pip install -q pygbag==0.9.3; }
 
 rm -rf $app
 mkdir -p $app

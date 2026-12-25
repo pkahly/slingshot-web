@@ -6,6 +6,9 @@ from support import GameTestCase, keydown
 
 import pygame
 
+from slingshot.display import px
+from slingshot.menu import ACCENT, BUTTON
+
 
 class TouchTest(GameTestCase):
     DESKTOP = (960, 540)
@@ -168,6 +171,30 @@ class TouchTest(GameTestCase):
             self.Settings.TOUCH = False
             self.game.draw()
             draw.assert_called_once()
+
+    def test_every_button_has_a_centered_symbol(self):
+        for button in self.game.controls.buttons:
+            with self.subTest(button=button.name):
+                target = pygame.Surface(self.game.view.screen.get_size())
+                button.draw_symbol(target, (255, 255, 255))
+                parts = pygame.mask.from_threshold(target, (255, 255, 255), (60, 60, 60)).get_bounding_rects()
+                self.assertTrue(parts)
+                drawn, area = parts[0].unionall(parts), pygame.Rect(px(*button.rect.topleft), px(*button.rect.size))
+                self.assertTrue(area.contains(drawn))
+                self.assertLess(math.dist(drawn.center, area.center), px(5))
+                if button.name != "fire":
+                    image = target.subsurface(drawn)
+                    symbol, upside_down = (pygame.mask.from_threshold(im, (255, 255, 255), (60, 60, 60))
+                                           for im in (image, pygame.transform.flip(image, False, True)))
+                    self.assertGreater(symbol.overlap_area(upside_down, (0, 0)), 0.9 * symbol.count())
+
+    def test_a_held_button_is_highlighted(self):
+        for held, color in ((False, BUTTON), (True, ACCENT)):
+            with self.subTest(held=held):
+                button = self.game.controls.button("left")
+                target = pygame.Surface(self.game.view.screen.get_size(), pygame.SRCALPHA)
+                button.draw(target, held)
+                self.assertEqual(target.get_at(px(button.rect.left + 12, button.rect.centery))[:3], color[:3])
 
     def test_no_touch_controls_on_the_desktop(self):
         self.Settings.TOUCH = False

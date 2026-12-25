@@ -142,6 +142,11 @@ class PhysicsTest(GameTestCase):
         for _ in range(40):
             planets = list(self.game.create_planets())
             self.assertIn(len(planets), range(2, 9))
+            for i, p in enumerate(planets):
+                for q in planets[i + 1:]:
+                    # Room for a missile to pass, and more between heavy planets
+                    gap = 0.5 * (p.r + q.r) + 0.1 * (p.mass + q.mass)
+                    self.assertGreaterEqual(math.dist(p.pos, q.pos) + 1e-9, p.r + q.r + gap)
             self.assertEqual(len({p.get_n() for p in planets}), len(planets))
             self.assert_separate(planets)
             for p in planets:

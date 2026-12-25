@@ -39,6 +39,13 @@ Add `?fps` to the address to see the frame rate.
 
     python3 -m unittest discover tests
 
+Before publishing, `web/check.py` also plays the built site in Chromium, as a desktop and as a phone. To run it locally:
+
+    web/build.sh
+    build/venv/bin/pip install playwright==1.66.1
+    build/venv/bin/playwright install --only-shell chromium
+    build/venv/bin/python web/check.py
+
 ## History
 
 Slingshot was created by Jonathan Musther and Bart Mak.

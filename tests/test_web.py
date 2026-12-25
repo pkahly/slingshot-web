@@ -12,7 +12,9 @@ import zipfile
 from types import SimpleNamespace
 from unittest import mock
 
-from support import ROOT, GameTestCase
+from support import ROOT, GameTestCase, keydown
+
+import pygame
 
 WEB = ROOT / "web"
 SITE = ROOT / "build/web/slingshot/build/web"
@@ -108,6 +110,53 @@ class WebGameTest(GameTestCase):
                 with mock.patch.object(self.Settings, "font", font):
                     self.game.draw()
                 self.assertEqual("30 fps" in [c.args[0] for c in font.render.call_args_list], shown)
+
+    def play(self, *durations):
+        """Run the main loop with frames of the given seconds. Return the number of updates in each, and of draws."""
+        clock, frames, updates = 0, iter(durations), []
+
+        class Stop(Exception):
+            pass
+
+        async def next_frame(_):
+            nonlocal clock
+            try:
+                clock += next(frames)
+            except StopIteration:
+                raise Stop
+            updates.append(0)
+
+        def update():
+            updates[-1] += 1
+
+        with mock.patch("asyncio.sleep", next_frame), mock.patch("time.perf_counter", lambda: clock), \
+                mock.patch.object(self.game, "update", update), mock.patch.object(self.game, "draw") as draw:
+            with self.assertRaises(Stop):
+                self.game.run().send(None)
+        return updates, draw.call_count
+
+    def test_speed_does_not_depend_on_the_browser(self):
+        self.open_page(False)
+        for rate in (30, 60, 144):
+            with self.subTest(rate=rate):
+                updates, draws = self.play(*[1 / rate] * (rate * 10))
+                self.assertAlmostEqual(sum(updates), 10 * self.Settings.FPS, delta=1)
+                self.assertAlmostEqual(draws, sum(updates), delta=5)
+
+    def test_slow_frames_are_caught_up_on_within_limits(self):
+        self.open_page(False)
+        tick = 1.01 / self.Settings.FPS
+        updates, draws = self.play(0, 3 * tick, tick, 100 * tick, tick)
+        self.assertEqual(updates, [1, 3, 1, 4, 1])
+        self.assertEqual(draws, 5)
+
+    def test_loop_handles_events(self):
+        self.open_page(False)
+        pygame.event.clear()
+        pygame.event.post(keydown(pygame.K_RETURN))
+        self.assertIsNotNone(self.game.menus.current)
+        self.play(0)
+        self.assertIsNone(self.game.menus.current)
 
     def test_help_matches_the_controls(self):
         for coarse in (True, False):
