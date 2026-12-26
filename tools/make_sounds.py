@@ -48,12 +48,10 @@ def finish(signal, peak, attack=0.006, release=0.03):
 
 
 def fire():
-    """A high falling zap with a puff of exhaust."""
-    t = times(0.4)
-    phase = sweep(t, 1650, 850, 8)
-    zap = (np.sin(phase) + 0.05 * np.sin(2 * phase)) * np.exp(-10 * t)
-    puff = lowpass(noise(t, 1), 900 * np.exp(-8 * t) + 200) * np.exp(-12 * t)
-    return finish(zap + 0.35 * puff, 0.35)
+    """A laser pew: a short tone that drops quickly."""
+    t = times(0.2)
+    phase = sweep(t, 2300, 420, 20)
+    return finish((np.sin(phase) + 0.08 * np.sin(2 * phase)) * np.exp(-14 * t), 0.35, attack=0.004, release=0.05)
 
 
 def bounce():

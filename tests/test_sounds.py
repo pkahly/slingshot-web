@@ -11,7 +11,7 @@ DATA = ROOT / "src" / "slingshot" / "data"
 RATE = 44100
 # Shortest and longest duration in seconds
 SOUNDS = {
-    "fire": (0.2, 0.6),
+    "fire": (0.1, 0.25),
     "bounce": (0.1, 0.3),
     "impact": (0.3, 0.8),
     "blackhole": (0.6, 1.2),
@@ -67,10 +67,13 @@ class SoundFilesTest(unittest.TestCase):
                 steps = sum((b - a) ** 2 for a, b in zip(samples, samples[1:])) / len(samples)
                 self.assertLess(steps ** 0.5, 0.25 * self.loudness(name))
 
-    def test_shot_is_high_pitched(self):
-        samples = self.samples["fire"][:RATE // 5]
-        crossings = sum((a < 0) != (b < 0) for a, b in zip(samples, samples[1:]))
-        self.assertGreater(crossings / 2 / 0.2, 1100) # Hz
+    def test_shot_falls_quickly_from_a_high_pitch(self):
+        def pitch(start, end):
+            samples = self.samples["fire"][int(start * RATE):int(end * RATE)]
+            return sum((a < 0) != (b < 0) for a, b in zip(samples, samples[1:])) / 2 / (end - start)
+
+        self.assertGreater(pitch(0, 0.03), 1500) # Hz
+        self.assertLess(pitch(0.1, 0.15), 900)
 
     def test_small_download(self):
         self.assertLess(sum((DATA / (name + ".ogg")).stat().st_size for name in SOUNDS), 100_000)
