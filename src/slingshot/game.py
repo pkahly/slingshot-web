@@ -166,8 +166,12 @@ class Game:
     def end_shot(self):
         self.player = 3 - self.last
         self.firing = 0
-        # The path of a hit stays bright, as nobody has the next turn.
-        if not any(p.shot for p in self.players[1:]):
+        # The last path of a round stays bright, as nobody has the next turn.
+        if any(p.shot for p in self.players[1:]):
+            return
+        if sum(p.attempts for p in self.players[1:]) == Settings.MAX_TURNS:
+            self.end_round_in_draw()
+        else:
             self.view.trails.fade(self.last)
             self.view.trails.highlight(self.player)
 
@@ -209,8 +213,21 @@ class Game:
         if self.ai_turn() and self.ai.update(self.planetsprites):
             self.fire()
 
-    def end_round(self, victim):
+    def finish_round(self):
+        """ End the round, and the game if it was the last one. """
         self.round_over = True
+        if self.round == Settings.MAX_ROUNDS:
+            self.game_over = True
+            self.view.announce()
+
+    def end_round_in_draw(self):
+        self.finish_round()
+        if self.game_over:
+            self.sounds.play("win")
+        self.view.show_result(self, "The round is a draw", [], "No hit in %d turns, no points" % Settings.MAX_TURNS)
+
+    def end_round(self, victim):
+        self.finish_round()
 
         killed_self = self.last == victim.player
         rows = []
@@ -228,9 +245,6 @@ class Game:
             shooter.add_score(score)
             rows += [("Hit opponent:", Settings.HITSCORE), ("Quickhit bonus:", bonus)]
 
-        if self.round == Settings.MAX_ROUNDS:
-            self.game_over = True
-            self.view.announce()
         self.sounds.play("explosion", "win" if self.game_over else None)
 
         self.view.show_result(self, message, rows, score_message)

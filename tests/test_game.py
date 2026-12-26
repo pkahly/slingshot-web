@@ -195,6 +195,77 @@ class GameTest(GameTestCase):
         self.assertEqual(self.game.players[1].score, self.game.players[2].score)
         self.assertTrue(self.game.game_over)
 
+    def miss(self):
+        """The current player fires, and the missile times out."""
+        self.game.fire()
+        self.game.missile.flight = 0
+        self.game.missile.pos = (400, -200)
+        self.step()
+
+    def start_with_turns(self, max_turns, max_rounds=0):
+        self.game.preferences.max_turns, self.game.preferences.max_rounds = max_turns, max_rounds
+        self.game.game_init()
+        self.start()
+
+    def test_default_turn_limit(self):
+        self.assertEqual(self.game.preferences.max_turns, 20)
+        self.assertEqual(self.Settings.MAX_TURNS, 20)
+
+    def test_round_without_a_hit_is_a_draw(self):
+        for max_turns in (10, 20):
+            with self.subTest(max_turns=max_turns):
+                self.start_with_turns(max_turns)
+                for _ in range(max_turns - 1):
+                    self.miss()
+                self.assertFalse(self.game.round_over)
+                font = mock.Mock(wraps=self.Settings.font)
+                with mock.patch.object(self.Settings, "font", font):
+                    self.miss()
+                self.assertTrue(self.game.round_over)
+                self.assertFalse(self.game.game_over)
+                self.assertIn("draw", " ".join(c.args[0] for c in font.render.call_args_list))
+                self.assertEqual([p.score for p in self.game.players[1:]], [0, 0])
+                self.step(10)
+                self.game.fire()
+                self.assertEqual(self.game.round, 2)
+                self.assertFalse(self.game.round_over)
+                self.miss()
+                self.assertFalse(self.game.round_over)
+
+    def test_no_turn_limit(self):
+        self.start_with_turns(0)
+        for _ in range(50):
+            self.miss()
+        self.assertFalse(self.game.round_over)
+
+    def test_hit_on_the_last_turn_is_not_a_draw(self):
+        self.start_with_turns(10)
+        self.game.players[1].attempts, self.game.players[2].attempts = 4, 5
+        with mock.patch.object(self.game.players[1], "init"), mock.patch.object(self.game.players[2], "init"):
+            self.fire_at_opponent()
+        self.assertEqual(self.game.players[1].score, 1500)
+
+    def test_draw_in_the_last_round_ends_the_game(self):
+        self.start_with_turns(10, max_rounds=1)
+        for _ in range(10):
+            self.miss()
+        self.assertTrue(self.game.game_over)
+        self.step(150)
+        self.game.fire()
+        self.assertEqual(self.game.round, 1)
+        self.assertFalse(self.game.game_over)
+
+    def test_ai_waits_after_a_draw(self):
+        self.game.preferences.ai_player = 1
+        self.start_with_turns(10)
+        self.game.player = 1
+        self.game.players[1].attempts, self.game.players[2].attempts = 4, 5
+        self.miss()
+        self.assertTrue(self.game.round_over)
+        self.step(100)
+        self.assertTrue(self.game.round_over)
+        self.assertFalse(self.game.firing)
+
     def test_new_game_follows_last_round(self):
         self.game.preferences.max_rounds = 1
         self.game.game_init()
@@ -373,6 +444,7 @@ class GameTest(GameTestCase):
                 self.Settings.PARTICLES = self.Settings.SOUND = value
                 self.game.preferences.max_planets, self.game.preferences.max_blackholes = 7, 2
                 self.game.preferences.ai_player = 3
+                self.game.preferences.max_turns = 10
                 self.game.preferences.timeout, self.game.preferences.max_rounds = 1000, 12
                 self.game.preferences.save()
                 self.Settings.PARTICLES = self.Settings.SOUND = True
@@ -381,7 +453,7 @@ class GameTest(GameTestCase):
                 self.assertEqual((self.Settings.PARTICLES, self.Settings.SOUND), (value, value))
                 prefs = game.preferences
                 self.assertEqual((prefs.max_planets, prefs.max_blackholes, prefs.timeout, prefs.max_rounds,
-                                  prefs.ai_player), (7, 2, 1000, 12, 3))
+                                  prefs.ai_player, prefs.max_turns), (7, 2, 1000, 12, 3, 10))
 
 
 if __name__ == "__main__":

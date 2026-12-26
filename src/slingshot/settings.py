@@ -74,6 +74,7 @@ class Settings:
     KEY_DELAY = 250
 
     MAX_ROUNDS = 0
+    MAX_TURNS = 20 # shots of both players until a round is a draw, or 0
 
     DATA_PATH = os.path.join(os.path.dirname(__file__), 'data/')
 

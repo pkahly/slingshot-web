@@ -139,6 +139,14 @@ class SoundsTest(GameTestCase):
         self.step(10)
         self.assertEqual(self.played(), [("fire",), ("explosion", "win")])
 
+    def test_draw(self):
+        for rounds, expected in ((0, [("fire",)]), (1, [("fire",), ("win",)])):
+            with self.subTest(rounds=rounds):
+                self.game.game_init()
+                self.play.reset_mock()
+                self.Settings.MAX_ROUNDS, self.Settings.MAX_TURNS = rounds, 1
+                self.assertEqual(self.shoot(), expected)
+
     def test_next_round_does_not_sound_like_a_shot(self):
         self.fire_at_opponent()
         self.play.reset_mock()

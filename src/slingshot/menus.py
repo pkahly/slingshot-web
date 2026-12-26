@@ -47,6 +47,8 @@ class Menus:
             Choice("AI opponent", preferences, "ai_player", LEVELS, hint="The computer controls the ship on the right"),
             Stepper("Rounds", preferences, "max_rounds", 0, 100, zero="Unlimited",
                     hint="Rounds until a winner is declared"),
+            Stepper("Max turns", preferences, "max_turns", 0, 20, 10, zero="No limit",
+                    hint="A round is a draw after this many shots without a hit"),
             Stepper("Max Planets", preferences, "max_planets", 0, 8, zero="Off",
                     hint="Each round has either planets or black holes"),
             Stepper("Max Black Holes", preferences, "max_blackholes", 0, 3, zero="Off",

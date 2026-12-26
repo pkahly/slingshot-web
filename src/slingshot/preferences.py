@@ -43,6 +43,7 @@ GAME_SETTINGS = (
     ("Max_Blackholes", "max_blackholes", "MAX_BLACKHOLES"),
     ("Timeout", "timeout", "MAX_FLIGHT"),
     ("Rounds", "max_rounds", "MAX_ROUNDS"),
+    ("Max_Turns", "max_turns", "MAX_TURNS"),
 )
 
 class Preferences:

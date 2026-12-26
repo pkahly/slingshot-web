@@ -127,6 +127,7 @@ class MenuTest(GameTestCase):
 
     def test_stepper_changes_and_clamps(self):
         for label, attr, low, high in (("AI opponent", "ai_player", 0, 3), ("Rounds", "max_rounds", 0, 100),
+                                       ("Max turns", "max_turns", 0, 20),
                                        ("Max Planets", "max_planets", 0, 8),
                                        ("Max Black Holes", "max_blackholes", 0, 3), ("Shot timeout", "timeout", 500, 2000)):
             with self.subTest(label=label):
@@ -155,6 +156,14 @@ class MenuTest(GameTestCase):
         self.assertEqual(self.focus("Rounds").text(), "Unlimited")
         self.keys(RIGHT)
         self.assertEqual(self.focus("Rounds").text(), "1")
+
+    def test_turn_limits(self):
+        self.game.menus.current = self.game.menus.settings
+        row, names = self.focus("Max turns"), []
+        for _ in range(3):
+            names.append(row.text())
+            self.keys(LEFT)
+        self.assertEqual(names, ["20", "10", "No limit"])
 
     def test_ai_levels_are_named(self):
         self.game.menus.current = self.game.menus.settings
@@ -285,7 +294,8 @@ class MenuTest(GameTestCase):
     def test_changed_settings_can_be_applied(self):
         label = "Start game with these settings"
         self.assertFalse(self.row(label).enabled())
-        changes = {"max_planets": 7, "max_blackholes": 2, "timeout": 1000, "max_rounds": 5, "ai_player": 1,
+        changes = {"max_planets": 7, "max_blackholes": 2, "timeout": 1000, "max_rounds": 5, "max_turns": 10,
+                   "ai_player": 1,
                    "bounce": True, "fixed_power": True, "random": True}
         for attr, value in changes.items():
             with self.subTest(setting=attr):

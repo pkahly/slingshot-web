@@ -102,7 +102,7 @@ def draw_box(surface, rect, radius, color, border=None):
     surface.blit(rounded(px(*rect.size), px(radius), color, border), px(*rect.topleft))
 
 class Row:
-    HEIGHT = 30
+    HEIGHT = 28
 
     def __init__(self, label, hint="", enabled=lambda: True):
         self.label = label
