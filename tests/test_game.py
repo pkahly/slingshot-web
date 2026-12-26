@@ -232,6 +232,27 @@ class GameTest(GameTestCase):
                 self.miss()
                 self.assertFalse(self.game.round_over)
 
+    def status(self):
+        """Return the texts that are drawn during play."""
+        with mock.patch("slingshot.view.write") as write:
+            self.game.draw()
+        return [c.args[1] for c in write.call_args_list]
+
+    def test_turn_is_shown(self):
+        self.start_with_turns(10, max_rounds=3)
+        self.assertIn("Round 1 of 3  ·  Turn 1 of 10", self.status())
+        for _ in range(9):
+            self.miss()
+        self.assertIn("Round 1 of 3  ·  Turn 10 of 10", self.status())
+        self.miss()
+        self.assertIn("Round 1 of 3", self.status())
+        self.game.fire()
+        self.assertIn("Round 2 of 3  ·  Turn 1 of 10", self.status())
+
+    def test_turn_is_not_shown_without_a_limit(self):
+        self.start_with_turns(0)
+        self.assertIn("Round 1", self.status())
+
     def test_no_turn_limit(self):
         self.start_with_turns(0)
         for _ in range(50):

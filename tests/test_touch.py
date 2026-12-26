@@ -47,6 +47,22 @@ class TouchTest(GameTestCase):
     def aim(self):
         return self.ship.get_angle(), self.ship.get_power()
 
+    def test_longest_status_fits_between_the_buttons(self):
+        for desktop in ((800, 600), (1300, 600)):
+            with self.subTest(desktop=desktop):
+                self.game = self.new_game(desktop)
+                self.start()
+                self.Settings.MAX_ROUNDS = self.game.round = 100
+                self.game.players[1].attempts = 19
+                with mock.patch("slingshot.view.write") as write:
+                    self.game.draw()
+                text, position = next((c.args[1], c.kwargs) for c in write.call_args_list if "Turn" in c.args[1])
+                self.assertEqual(text, "Round 100 of 100  ·  Turn 20 of 20")
+                rect = pygame.Rect((0, 0), self.Settings.font.size(text))
+                rect.midbottom = px(*position["midbottom"])
+                for button in self.game.controls.available():
+                    self.assertFalse(rect.colliderect((px(*button.rect.topleft), px(*button.rect.size))), button.name)
+
     def test_taps_match_the_arrow_keys(self):
         for name, key in (("left", pygame.K_LEFT), ("right", pygame.K_RIGHT),
                           ("less", pygame.K_DOWN), ("more", pygame.K_UP)):

@@ -82,6 +82,10 @@ class TouchControls:
     def button(self, name):
         return next(button for button in self.buttons if button.name == name)
 
+    def gap_center(self):
+        """ Return the middle of the space between the lower buttons. """
+        return (self.button("right").rect.right + self.button("less").rect.left) / 2
+
     def available(self):
         """ Return the buttons that have an effect at the moment. """
         hidden = set()

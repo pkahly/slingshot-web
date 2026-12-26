@@ -163,13 +163,17 @@ class Game:
                         self.create_particlesystem(p.get_impact_pos(), Settings.n_PARTICLES_5, 5)
                     self.particlesystem.remove(p)
 
+    def shots(self):
+        """ Return how many shots both players have fired this round. """
+        return sum(p.attempts for p in self.players[1:])
+
     def end_shot(self):
         self.player = 3 - self.last
         self.firing = 0
         # The last path of a round stays bright, as nobody has the next turn.
         if any(p.shot for p in self.players[1:]):
             return
-        if sum(p.attempts for p in self.players[1:]) == Settings.MAX_TURNS:
+        if self.shots() == Settings.MAX_TURNS:
             self.end_round_in_draw()
         else:
             self.view.trails.fade(self.last)

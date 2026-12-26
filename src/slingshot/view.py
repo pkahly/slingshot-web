@@ -149,7 +149,10 @@ class View:
             text = "Round %d" % game.round
             if Settings.MAX_ROUNDS > 0:
                 text += " of %d" % Settings.MAX_ROUNDS
-            write(self.screen, text, Settings.font, WHITE, midbottom=(Settings.WIDTH / 2, Settings.HEIGHT - 6))
+            if Settings.MAX_TURNS > 0 and not game.round_over:
+                text += "  ·  Turn %d of %d" % (game.shots() + 1, Settings.MAX_TURNS)
+            x = game.controls.gap_center() if Settings.TOUCH else Settings.WIDTH / 2
+            write(self.screen, text, Settings.font, WHITE, midbottom=(x, Settings.HEIGHT - 6))
 
         if game.started and not game.game_over and self.show_round > 30:
             self.draw_banner("Round %d" % game.round, 25)
