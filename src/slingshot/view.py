@@ -104,15 +104,14 @@ class View:
     def draw(self, game):
         self.screen.blit(self.background, (0, 0))
 
-        if Settings.BOUNCE:
-            pygame.draw.rect(self.screen, (self.bounce_count, 0, 0), self.screen.get_rect(), px(1))
-
         zoom = self.camera.zoom
         draw_sprites(self.screen, game.planetsprites, zoom)
         trails = shrink(self.trails.shown, zoom)
         field_rect = trails.get_rect(center=self.screen.get_rect().center)
         self.screen.blit(trails, field_rect, special_flags=BLEND_RGB_MAX)
-        if zoom > 1:
+        if Settings.BOUNCE:
+            pygame.draw.rect(self.screen, (self.bounce_count, 0, 0), field_rect, px(4))
+        elif zoom > 1:
             pygame.draw.rect(self.screen, (150, 150, 150), field_rect, px(1))
         draw_sprites(self.screen, game.players[1:], zoom)
         if Settings.PARTICLES:

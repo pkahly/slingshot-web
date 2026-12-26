@@ -141,6 +141,37 @@ class DisplayTest(GameTestCase):
         for pos in ((480, 540), (960, 270)):
             self.assertEqual(self.game.view.screen.get_at(pos)[:3], (150, 150, 150))
 
+    def edge_colors(self, rect, depth):
+        """Return the colors some pixels inside the middle of each edge."""
+        inner = rect.inflate(-2 * depth, -2 * depth)
+        points = (inner.midtop, inner.midleft, (inner.centerx, inner.bottom - 1), (inner.right - 1, inner.centery))
+        return [self.game.view.screen.get_at(point)[:3] for point in points]
+
+    def draw_walls(self, desktop, bounce, zoom):
+        """Draw an empty playfield and return where it is on the screen."""
+        self.game = self.new_game(desktop)
+        self.start()
+        self.set_planets()
+        self.Settings.BOUNCE = bounce
+        self.game.view.show_round = 0
+        self.game.view.camera.zoom = zoom
+        self.game.draw()
+        screen = self.game.view.screen.get_rect()
+        return screen.inflate(screen.w / zoom - screen.w, screen.h / zoom - screen.h)
+
+    def test_bouncing_walls_have_a_thick_red_outline(self):
+        for desktop in ((1059, 489), (1280, 720), (1920, 1080)):
+            for zoom in (1, 2):
+                with self.subTest(desktop=desktop, zoom=zoom):
+                    field = self.draw_walls(desktop, True, zoom)
+                    red = (self.game.view.bounce_count, 0, 0)
+                    for depth in (1, round(3 * self.Settings.SCALE)):
+                        self.assertEqual(self.edge_colors(field, depth), [red] * 4)
+
+    def test_open_walls_have_no_red_outline(self):
+        field = self.draw_walls((1280, 720), False, 1)
+        self.assertNotIn((self.game.view.bounce_count, 0, 0), self.edge_colors(field, 0))
+
     def test_sprites_shrink_with_the_zoom(self):
         from slingshot.display import draw_sprites
         ship = self.place_ship(2, 200)
