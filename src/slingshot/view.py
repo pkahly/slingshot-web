@@ -206,7 +206,7 @@ class View:
             add(text, midtop=(224, score_y + 40))
             Settings.font.set_bold(False)
 
-        prompt = "Tap Fire for a new %s" if Settings.TOUCH else "Press fire for a new %s or escape for the menu"
+        prompt = "Tap anywhere for a new %s" if Settings.TOUCH else "Press fire for a new %s or escape for the menu"
         add(prompt % ("game" if game.game_over else "round"), midtop=(224, prompt_y))
 
         self.end_round_msg = result

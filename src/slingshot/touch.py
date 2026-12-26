@@ -104,6 +104,8 @@ class TouchControls:
                 self.held[pointer] = [button, 0]
                 button.action()
                 return
+        if self.game.round_over:
+            self.game.fire()
 
     def release(self, pointer):
         self.held.pop(pointer, None)

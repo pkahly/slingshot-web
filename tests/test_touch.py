@@ -124,6 +124,32 @@ class TouchTest(GameTestCase):
         self.assertFalse(self.game.firing)
         self.assertEqual((self.ship.get_angle(), self.ship.get_power()), before)
 
+    def test_tapping_anywhere_after_a_round_starts_the_next(self):
+        left_button = self.game.controls.button("left").rect.center
+        for pos in ((400, 300), (5, 5), left_button, self.game.controls.button("fire").rect.center):
+            with self.subTest(pos=pos):
+                self.fire_at_opponent()
+                number = self.game.round
+                self.finger(pygame.FINGERDOWN, pos=pos)
+                self.up()
+                self.assertFalse(self.game.round_over)
+                self.assertFalse(self.game.firing)
+                self.assertEqual(self.game.round, number + 1)
+
+    def test_tapping_anywhere_after_the_last_round_starts_a_new_game(self):
+        self.Settings.MAX_ROUNDS = self.game.round
+        self.fire_at_opponent()
+        self.assertTrue(self.game.game_over)
+        self.finger(pygame.FINGERDOWN, pos=(400, 300))
+        self.assertFalse(self.game.game_over)
+        self.assertEqual(self.game.round, 1)
+
+    def test_pause_after_a_round_only_opens_the_menu(self):
+        self.fire_at_opponent()
+        self.tap("pause")
+        self.assertIs(self.game.menus.current, self.game.menus.pause)
+        self.assertTrue(self.game.round_over)
+
     def test_pause_stops_held_buttons(self):
         self.down("right", finger=1)
         self.down("pause", finger=2)
@@ -226,7 +252,7 @@ class TouchTest(GameTestCase):
         with mock.patch.object(self.Settings, "font", font):
             self.fire_at_opponent()
         texts = " ".join(c.args[0] for c in font.render.call_args_list)
-        self.assertIn("Tap Fire for a new round", texts)
+        self.assertIn("Tap anywhere for a new round", texts)
 
 
 if __name__ == "__main__":
