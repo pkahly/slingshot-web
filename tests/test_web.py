@@ -74,15 +74,41 @@ class WebTest(unittest.TestCase):
                 self.assertEqual(json.loads(result.stdout), expected)
 
 
+class LocalStorage:
+    def __init__(self):
+        self.items = {}
+
+    def getItem(self, key):
+        return self.items.get(key)
+
+    def setItem(self, key, value):
+        self.items[key] = value
+
+
+class BlockedStorage:
+    def getItem(self, key):
+        raise RuntimeError("SecurityError")
+
+    def setItem(self, key, value):
+        raise RuntimeError("SecurityError")
+
+
 class WebGameTest(GameTestCase):
+    def setUp(self):
+        super().setUp()
+        self.storage = LocalStorage()
+
     def open_page(self, coarse, search=""):
         """Run web/main.py up to its main loop, in a browser whose main pointer is a finger or a mouse."""
         window = SimpleNamespace(
             screen=SimpleNamespace(width=1920, height=1080),
             location=SimpleNamespace(search=search),
+            localStorage=self.storage,
             matchMedia=lambda query: SimpleNamespace(matches={"(pointer: coarse)": coarse}[query]))
-        with mock.patch.object(platform, "window", window, create=True), \
-                mock.patch("asyncio.run", side_effect=lambda loop: loop.close()):
+        patch = mock.patch.object(platform, "window", window, create=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        with mock.patch("asyncio.run", side_effect=lambda loop: loop.close()):
             self.game = runpy.run_path(str(WEB / "main.py"))["WebGame"]()
 
     def test_buttons_are_shown_only_when_the_main_pointer_is_a_finger(self):
@@ -188,6 +214,26 @@ class WebGameTest(GameTestCase):
                 labels = {row.label for menu in (self.game.menus.title, self.game.menus.pause, self.game.menus.settings)
                           for row in menu.rows}
                 self.assertTrue(labels.isdisjoint({"Quit", "Fullscreen"}))
+
+    def change_rounds(self):
+        menu = self.game.menus.current = self.game.menus.settings
+        menu.focus = [row.label for row in menu.rows].index("Rounds")
+        self.game.events.handle(keydown(pygame.K_RIGHT))
+
+    def test_settings_survive_a_reload(self):
+        self.open_page(False)
+        self.assertEqual(self.game.preferences.ai_player, 2)
+        self.change_rounds()
+        # Other games on the same site share the storage.
+        self.assertEqual(list(self.storage.items), ["slingshot.settings"])
+        self.open_page(False)
+        self.assertEqual((self.game.preferences.max_rounds, self.game.preferences.ai_player), (1, 2))
+
+    def test_game_works_when_the_browser_blocks_storage(self):
+        self.storage = BlockedStorage()
+        self.open_page(False)
+        self.change_rounds()
+        self.assertEqual(self.game.preferences.max_rounds, 1)
 
 
 @unittest.skipUnless(os.environ.get("CI"), "a local build may be missing or old")

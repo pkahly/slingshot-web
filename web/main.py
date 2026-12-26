@@ -7,6 +7,7 @@ import pygame
 
 from slingshot.display import FrameStats, landscape_frame, write
 from slingshot.game import Game
+from slingshot.preferences import Preferences
 from slingshot.settings import Settings
 from slingshot.view import View
 
@@ -40,8 +41,27 @@ class WebView(View):
             write(self.screen, self.stats.text, Settings.font, (255, 255, 0), midtop=(Settings.WIDTH / 2, 30))
 
 
+class WebPreferences(Preferences):
+    """Kept by the browser, as files are lost when the page closes. Browsers can refuse to store anything."""
+    KEY = "slingshot.settings"
+
+    def read(self):
+        try:
+            return platform.window.localStorage.getItem(self.KEY) or ""
+        except Exception as error:
+            print("settings not loaded:", error)
+            return ""
+
+    def write(self, text):
+        try:
+            platform.window.localStorage.setItem(self.KEY, text)
+        except Exception as error:
+            print("settings not saved:", error)
+
+
 class WebGame(Game):
     VIEW = WebView
+    PREFERENCES = WebPreferences
 
     async def run(self):
         """Draw as often as the browser allows, at most once per update, and keep the speed of the game constant."""

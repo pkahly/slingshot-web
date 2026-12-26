@@ -44,9 +44,10 @@ class Game:
     """ The rules, and the main loop. """
 
     VIEW = View
+    PREFERENCES = Preferences
 
     def __init__(self):
-        self.preferences = Preferences()
+        self.preferences = self.PREFERENCES()
         self.view = self.VIEW(self.preferences.fullscreen)
         self.sounds = Sounds()
         self.clock = pygame.time.Clock()
@@ -71,7 +72,6 @@ class Game:
     def start(self):
         """ Start a new game with the current preferences. """
         self.menus.close()
-        self.preferences.save()
         self.game_init()
 
     def game_init(self):
@@ -264,8 +264,6 @@ class Game:
                 self.events.handle(event)
             self.update()
             self.draw()
-
-        self.preferences.save()
 
 def main():
     os.makedirs(SETTINGS_DIR, exist_ok=True)

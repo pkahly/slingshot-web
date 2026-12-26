@@ -31,6 +31,7 @@ import os
 from slingshot.settings import Settings
 
 SETTINGS_DIR = os.path.expanduser("~/.slingshot")
+SETTINGS_FILE = os.path.join(SETTINGS_DIR, "settings")
 
 # (name in the settings file, Preferences attribute, Settings attribute)
 # Changes to the Preferences attribute take effect when a new game starts.
@@ -64,27 +65,46 @@ class Preferences:
         for active, value in self.applied.items():
             setattr(Settings, active, value)
 
+    def read(self):
+        """ Return the stored text, which is empty if there is none. """
+        if not os.path.exists(SETTINGS_FILE):
+            return ""
+        with open(SETTINGS_FILE) as f:
+            return f.read()
+
+    def write(self, text):
+        os.makedirs(SETTINGS_DIR, exist_ok=True)
+        with open(SETTINGS_FILE, "w") as f:
+            f.write(text)
+
     def load(self):
         saved = {}
-        path = os.path.join(SETTINGS_DIR, "settings")
-        if os.path.exists(path):
-            with open(path) as f:
-                saved = dict(line.split(":") for line in f)
+        for line in self.read().splitlines():
+            try:
+                key, number = line.split(":")
+                saved[key] = int(number)
+            except ValueError:
+                pass # keeps the default
 
         def value(key, default):
-            return type(default)(int(saved[key])) if key in saved else default
+            return type(default)(saved.get(key, default))
 
         for key, pending, active in GAME_SETTINGS:
             setattr(self, pending, value(key, getattr(Settings, active)))
         self.fullscreen = value("Fullscreen", Settings.FULLSCREEN)
         Settings.PARTICLES = value("Particles", Settings.PARTICLES)
         Settings.SOUND = value("Sound", Settings.SOUND)
+        self.saved = self.text()
+
+    def text(self):
+        values = [(key, getattr(self, pending)) for key, pending, _ in GAME_SETTINGS]
+        values += [("Fullscreen", self.fullscreen), ("Particles", Settings.PARTICLES), ("Sound", Settings.SOUND)]
+        return "".join("%s: %d\n" % item for item in values)
 
     def save(self):
-        os.makedirs(SETTINGS_DIR, exist_ok=True)
-        with open(os.path.join(SETTINGS_DIR, "settings"), "w") as f:
-            for key, pending, _ in GAME_SETTINGS:
-                f.write("%s: %d\n" % (key, getattr(self, pending)))
-            f.write("Fullscreen: %d\n" % self.fullscreen)
-            f.write("Particles: %d\n" % Settings.PARTICLES)
-            f.write("Sound: %d\n" % Settings.SOUND)
+        self.saved = self.text()
+        self.write(self.saved)
+
+    def save_changes(self):
+        if self.text() != self.saved:
+            self.save()

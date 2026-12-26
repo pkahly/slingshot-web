@@ -38,6 +38,11 @@ window.isLoud = () => listeners.some((analyser) => {
 });
 """
 
+# Like a browser that is set to block cookies
+BLOCK_STORAGE = """
+Object.defineProperty(window, "localStorage", {get() { throw new DOMException("denied", "SecurityError"); }});
+"""
+
 DESKTOP = {"viewport": {"width": 1280, "height": 720}}
 PHONE = {"viewport": {"width": 844, "height": 390}, "screen": {"width": 844, "height": 390},
          "is_mobile": True, "has_touch": True}
@@ -92,6 +97,19 @@ def play(page, url, start, fire, pause):
     wait_for(page, True, REACTION_TIME, "game pauses")
 
 
+def check_settings(page, url):
+    """Lower the AI level once per page load. The second time only works if the first was remembered."""
+    page.goto(url)
+    for level in (1, 0):
+        wait_for(page, True, LOAD_TIME, "title menu appears")
+        for key in ("ArrowDown", "Enter", "ArrowLeft"):
+            page.keyboard.press(key, delay=100)
+        page.wait_for_function("level => (localStorage.getItem('slingshot.settings') || '').includes(level)",
+                               arg="AI_Player: %d\n" % level, timeout=REACTION_TIME * 1000)
+        print("  ok: AI level %d is saved" % level)
+        page.reload()
+
+
 def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(QuietHandler, directory=SITE))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -105,6 +123,20 @@ def main():
         page = browser.new_page(**DESKTOP)
         play(page, url, lambda: page.keyboard.press("Enter"), lambda: page.keyboard.press("Space"),
              lambda: page.keyboard.press("Escape"))
+        page.close()
+
+        print("Settings")
+        page = browser.new_context(**DESKTOP).new_page()
+        check_settings(page, url)
+        page.close()
+
+        print("Blocked storage")
+        page = browser.new_page(**DESKTOP)
+        page.add_init_script(BLOCK_STORAGE)
+        page.goto(url)
+        wait_for(page, True, LOAD_TIME, "title menu appears")
+        page.keyboard.press("Enter")
+        wait_for(page, False, REACTION_TIME, "game starts")
         page.close()
 
         print("Phone, with touches")

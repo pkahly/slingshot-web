@@ -40,6 +40,7 @@ class EventHandler:
             self.game.quit()
         elif event.type == KEYDOWN:
             self.handle_key(event)
+            self.game.preferences.save_changes()
         elif event.type == KEYUP:
             self.held_keys.discard(event.key)
         elif event.type in (MOUSEMOTION, MOUSEBUTTONDOWN, MOUSEBUTTONUP):
@@ -121,3 +122,4 @@ class EventHandler:
             self.game.menus.current.hover(pos)
         elif event.button == BUTTON_LEFT:
             self.game.menus.current.click(pos)
+            self.game.preferences.save_changes()

@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from support import GameTestCase, keydown
+from support import SETTINGS_DIR, GameTestCase, keydown
 
 import pygame
 
@@ -194,6 +194,22 @@ class MenuTest(GameTestCase):
                 self.click(label)
                 self.assertTrue(getattr(owner, attr))
                 self.assertIs(self.game.menus.current, self.game.menus.settings)
+
+    def test_changes_are_saved_immediately(self):
+        self.game.menus.current = self.game.menus.settings
+        for label, line in (("Rounds", "Rounds: 1"), ("Bouncing walls", "Bounce: 1"), ("Sound effects", "Sound: 0")):
+            with self.subTest(label=label):
+                self.focus(label)
+                self.game.events.handle(keydown(LEFT if line.endswith("0") else RIGHT))
+                self.assertIn(line, (SETTINGS_DIR / "settings").read_text().splitlines())
+        pos = self.to_window(self.rect("Particles").center)
+        self.game.events.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=1))
+        self.assertIn("Particles: 0", (SETTINGS_DIR / "settings").read_text().splitlines())
+
+    def test_only_changes_are_saved(self):
+        with mock.patch.object(self.game.preferences, "save") as save:
+            self.keys(DOWN, UP, ENTER, SPACE)
+        save.assert_not_called()
 
     def test_fullscreen_applies_immediately(self):
         with mock.patch("pygame.display.set_mode", wraps=pygame.display.set_mode) as set_mode:

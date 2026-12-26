@@ -476,6 +476,13 @@ class GameTest(GameTestCase):
                 self.assertEqual((prefs.max_planets, prefs.max_blackholes, prefs.timeout, prefs.max_rounds,
                                   prefs.ai_player, prefs.max_turns), (7, 2, 1000, 12, 3, 10))
 
+    def test_unreadable_settings_are_ignored(self):
+        for text in ("", "nonsense", "Rounds: many\n", "Rounds: 1: 2\n", "\0\n"):
+            with self.subTest(text=text):
+                (SETTINGS_DIR / "settings").write_text(text + "\nMax_Planets: 7\n")
+                preferences = self.new_game(self.DESKTOP).preferences
+                self.assertEqual((preferences.max_rounds, preferences.max_planets), (0, 7))
+
 
 if __name__ == "__main__":
     unittest.main()
