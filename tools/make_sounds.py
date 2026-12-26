@@ -38,7 +38,7 @@ def lowpass(signal, cutoff):
     return result
 
 
-def finish(signal, peak, attack=0.002, release=0.03):
+def finish(signal, peak, attack=0.006, release=0.03):
     """Center, fade the ends and set the loudest point."""
     signal = signal - signal.mean()
     fade_in, fade_out = int(attack * RATE), int(release * RATE)
@@ -48,27 +48,27 @@ def finish(signal, peak, attack=0.002, release=0.03):
 
 
 def fire():
-    """A falling zap with a puff of exhaust."""
+    """A high falling zap with a puff of exhaust."""
     t = times(0.4)
-    phase = sweep(t, 1100, 140, 11)
-    zap = (np.sin(phase) + 0.35 * np.sin(2 * phase) + 0.2 * np.sin(3 * phase)) * np.exp(-9 * t)
-    puff = lowpass(noise(t, 1), 3000 * np.exp(-8 * t) + 200) * np.exp(-12 * t)
-    return finish(zap + 1.5 * puff, 0.55)
+    phase = sweep(t, 1650, 850, 8)
+    zap = (np.sin(phase) + 0.05 * np.sin(2 * phase)) * np.exp(-10 * t)
+    puff = lowpass(noise(t, 1), 900 * np.exp(-8 * t) + 200) * np.exp(-12 * t)
+    return finish(zap + 0.35 * puff, 0.35)
 
 
 def bounce():
     """A short springy ping."""
     t = times(0.2)
     phase = sweep(t, 420, 760, 25)
-    return finish(np.sin(phase) * np.exp(-22 * t) + 0.3 * np.sin(2.76 * phase) * np.exp(-45 * t), 0.4)
+    return finish(np.sin(phase) * np.exp(-22 * t) + 0.12 * np.sin(2.76 * phase) * np.exp(-45 * t), 0.3)
 
 
 def impact():
     """A dull thud with falling gravel."""
     t = times(0.55)
     thud = np.sin(sweep(t, 190, 48, 18)) * np.exp(-9 * t)
-    gravel = lowpass(noise(t, 2), 2500 * np.exp(-9 * t) + 250) * np.exp(-8 * t)
-    return finish(thud + 1.6 * gravel, 0.7)
+    gravel = lowpass(noise(t, 2), 1100 * np.exp(-9 * t) + 200) * np.exp(-8 * t)
+    return finish(thud + 1.6 * gravel, 0.5)
 
 
 def blackhole():
@@ -78,17 +78,18 @@ def blackhole():
     phase = 2 * np.pi * np.cumsum(560 * (1 - progress) ** 1.6 + 110) / RATE
     wobble = 0.65 + 0.35 * np.sin(2 * np.pi * (5 * t + 14 * t ** 2))
     swallow = np.minimum(1, t / 0.12) * (1 - progress ** 6)
-    return finish((np.sin(phase) + 0.3 * np.sin(2.01 * phase)) * wobble * swallow, 0.6)
+    return finish((np.sin(phase) + 0.3 * np.sin(2.01 * phase)) * wobble * swallow, 0.4)
 
 
 def explosion():
     """A blast that fades into a rumble."""
     t = times(1.6)
-    blast = lowpass(noise(t, 3), 7000 * np.exp(-3.5 * t) + 350) * np.exp(-3.2 * t)
+    cutoff = 1800 * np.exp(-3 * t) + 250
+    blast = lowpass(lowpass(noise(t, 3), cutoff), cutoff) * np.exp(-3.2 * t)
     rumble = lowpass(noise(t, 4), np.full(len(t), 110.0)) * np.exp(-2 * t)
     boom = np.sin(sweep(t, 150, 32, 7)) * np.exp(-4 * t)
     # Soft clipping adds weight. The encoding raises the peak of noise.
-    return finish(np.tanh(1.5 * (2.2 * blast + 1.5 * rumble + 0.7 * boom)), 0.7, release=0.3)
+    return finish(np.tanh(1.1 * (2.2 * blast + 1.5 * rumble + 0.7 * boom)), 0.5, attack=0.012, release=0.3)
 
 
 def win():
@@ -100,9 +101,9 @@ def win():
                                     (0.42, high_c, 2.8), (0.42, g, 2.8), (0.42, e, 2.8)):
         note = np.maximum(t - start, 0)
         phase = 2 * np.pi * frequency * note
-        tone = np.sin(phase) + 0.3 * np.sin(3 * phase) + 0.12 * np.sin(5 * phase)
-        result += tone * np.exp(-decay * note) * np.minimum(1, note / 0.006)
-    return finish(result, 0.6, release=0.2)
+        tone = np.sin(phase) + 0.12 * np.sin(3 * phase)
+        result += tone * np.exp(-decay * note) * np.minimum(1, note / 0.015)
+    return finish(result, 0.4, release=0.2)
 
 
 SOUNDS = (fire, bounce, impact, blackhole, explosion, win)

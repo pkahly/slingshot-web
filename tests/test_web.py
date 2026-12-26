@@ -158,6 +158,22 @@ class WebGameTest(GameTestCase):
         self.play(0)
         self.assertIsNone(self.game.menus.current)
 
+    def test_input_does_not_wait_for_the_next_update(self):
+        self.open_page(False)
+        with mock.patch("pygame.event.get", side_effect=[[], [keydown(pygame.K_RETURN)]]):
+            updates, draws = self.play(0, 0.1 / self.Settings.FPS)
+        self.assertEqual((updates, draws), ([1, 0], 1))
+        self.assertIsNone(self.game.menus.current)
+
+    def test_sound_of_a_tap_does_not_wait_for_drawing(self):
+        """The browser gets a turn between the tap and the drawing."""
+        self.open_page(True)
+        for event, expected in ((pygame.FINGERDOWN, [0, 1]), (pygame.FINGERMOTION, [1, 0])):
+            tap = pygame.event.Event(event, finger_id=1, x=0, y=0)
+            with self.subTest(pygame.event.event_name(event)), \
+                    mock.patch("pygame.event.get", side_effect=[[tap], []]):
+                self.assertEqual(self.play(0, 0), (expected, 1))
+
     def test_help_matches_the_controls(self):
         for coarse in (True, False):
             with self.subTest(coarse=coarse):

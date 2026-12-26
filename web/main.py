@@ -20,6 +20,7 @@ screen = platform.window.screen
 SIZE = landscape_frame((screen.width, screen.height), 960 * 540 if Settings.TOUCH else 1280 * 720)
 SHOW_STATS = "fps" in platform.window.location.search
 MAX_CATCH_UP = 4 # updates per drawn frame
+PRESSES = (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN, pygame.FINGERDOWN)
 
 
 class WebView(View):
@@ -51,10 +52,12 @@ class WebGame(Game):
             now = time.perf_counter()
             due += (now - last) * Settings.FPS
             last = now
-            if due < 1:
-                continue
-            for event in pygame.event.get():
+            events = pygame.event.get()
+            for event in events:
                 self.events.handle(event)
+            # The browser only starts sounds between frames, so it gets a turn after a tap, before the slow drawing.
+            if due < 1 or any(event.type in PRESSES for event in events):
+                continue
             for _ in range(min(int(due), MAX_CATCH_UP)):
                 self.update()
             due %= 1

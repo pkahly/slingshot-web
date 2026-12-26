@@ -59,6 +59,19 @@ class SoundFilesTest(unittest.TestCase):
     def test_explosion_is_louder_than_a_bounce(self):
         self.assertGreater(self.loudness("explosion"), self.loudness("bounce"))
 
+    def test_soft(self):
+        for name, samples in self.samples.items():
+            with self.subTest(name):
+                self.assertLess(max(map(abs, samples)), 0.65 * 32767)
+                # Steep steps between samples sound harsh.
+                steps = sum((b - a) ** 2 for a, b in zip(samples, samples[1:])) / len(samples)
+                self.assertLess(steps ** 0.5, 0.25 * self.loudness(name))
+
+    def test_shot_is_high_pitched(self):
+        samples = self.samples["fire"][:RATE // 5]
+        crossings = sum((a < 0) != (b < 0) for a, b in zip(samples, samples[1:]))
+        self.assertGreater(crossings / 2 / 0.2, 1100) # Hz
+
     def test_small_download(self):
         self.assertLess(sum((DATA / (name + ".ogg")).stat().st_size for name in SOUNDS), 100_000)
 
